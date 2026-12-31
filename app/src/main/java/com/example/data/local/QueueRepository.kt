@@ -5,6 +5,7 @@ import com.example.engine.ManifestExporter
 import com.example.model.QueueFailedEntry
 import com.example.model.QueueStatus
 import com.example.model.QueueSummaryState
+import com.example.model.SessionHistoryEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -12,6 +13,22 @@ import java.io.File
 class QueueRepository(private val queueDao: QueueDao) {
 
     fun observeLatestSessionId(): Flow<String?> = queueDao.observeLatestSessionId()
+
+    fun observeSessionHistory(): Flow<List<SessionHistoryEntry>> =
+        queueDao.observeSessionHistory().map { rows ->
+            rows.map { row ->
+                SessionHistoryEntry(
+                    sessionId = row.sessionId,
+                    totalCount = row.totalCount,
+                    doneCount = row.doneCount,
+                    failedCount = row.failedCount,
+                    totalOriginalBytes = row.totalOriginalBytes,
+                    totalCompressedBytes = row.totalCompressedBytes,
+                    lastUpdatedMs = row.lastUpdatedMs,
+                    driveFolderId = row.driveFolderId
+                )
+            }
+        }
 
     fun observeSessionItems(sessionId: String): Flow<List<QueueItemEntity>> =
         queueDao.observeSessionItems(sessionId)

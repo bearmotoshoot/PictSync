@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrandingWatermark
+import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FormatBold
@@ -134,7 +134,7 @@ fun WatermarkControlsPanel(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                Icons.Rounded.BrandingWatermark,
+                                Icons.AutoMirrored.Rounded.BrandingWatermark,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(8.dp)

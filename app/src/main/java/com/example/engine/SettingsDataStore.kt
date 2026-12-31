@@ -14,7 +14,9 @@ import com.example.model.CompressionConfig
 import com.example.model.DimensionMode
 import com.example.model.ExifDateFormat
 import com.example.model.ExifDateSource
+import com.example.model.OutputFolderInfo
 import com.example.model.OutputFormat
+import com.example.model.SaveDestination
 import com.example.model.SavedStudioPreset
 import com.example.model.WatermarkConfig
 import com.example.model.WatermarkPosition
@@ -30,7 +32,9 @@ private val Context.studioDataStore by preferencesDataStore(name = "fotopress_pr
 data class StoredStudioPrefs(
     val compression: CompressionConfig,
     val watermark: WatermarkConfig,
-    val savedPresets: List<SavedStudioPreset>
+    val savedPresets: List<SavedStudioPreset>,
+    val saveDestination: SaveDestination = SaveDestination.GALLERY,
+    val customOutputFolder: OutputFolderInfo? = null
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -80,6 +84,10 @@ class SettingsDataStore(private val context: Context) {
         val WM_CUSTOM_EXIF_MS = longPreferencesKey("wm_custom_exif_ms")
         val WM_INCLUDE_CAMERA_INFO = booleanPreferencesKey("wm_include_camera_info")
 
+        val SAVE_DESTINATION = stringPreferencesKey("save_destination")
+        val CUSTOM_OUTPUT_TREE_URI = stringPreferencesKey("custom_output_tree_uri")
+        val CUSTOM_OUTPUT_FOLDER_NAME = stringPreferencesKey("custom_output_folder_name")
+
         val SAVED_PRESETS_JSON = stringPreferencesKey("saved_presets_json")
     }
 
@@ -113,10 +121,10 @@ class SettingsDataStore(private val context: Context) {
                 preserveOriginalFileName = true,
                 exifDateSource = compExifSource,
                 customExifEpochMs = prefs[Keys.COMP_CUSTOM_EXIF_MS] ?: now,
-                customFolderName = prefs[Keys.CUSTOM_FOLDER_NAME] ?: "compress+wm+upload",
+                customFolderName = prefs[Keys.CUSTOM_FOLDER_NAME] ?: "PictSync",
                 uploadToGoogleDrive = prefs[Keys.UPLOAD_TO_GOOGLE_DRIVE] ?: false,
                 googleDriveFolderId = prefs[Keys.GOOGLE_DRIVE_FOLDER_ID]?.takeIf { it.isNotBlank() },
-                googleDriveFolderName = prefs[Keys.GOOGLE_DRIVE_FOLDER_NAME] ?: "compress+wm+upload Drive",
+                googleDriveFolderName = prefs[Keys.GOOGLE_DRIVE_FOLDER_NAME] ?: "PictSync Drive",
                 googleDriveAccountEmail = prefs[Keys.GOOGLE_DRIVE_ACCOUNT_EMAIL],
                 themeStyle = themeStyle
             )
@@ -124,7 +132,7 @@ class SettingsDataStore(private val context: Context) {
             val watermark = WatermarkConfig(
                 enabled = prefs[Keys.WM_ENABLED] ?: false,
                 type = wmType,
-                text = prefs[Keys.WM_TEXT] ?: "© compress+wm+upload",
+                text = prefs[Keys.WM_TEXT] ?: "© PictSync",
                 textColorArgb = prefs[Keys.WM_COLOR] ?: 0xFFFFFFFF.toInt(),
                 textBold = prefs[Keys.WM_BOLD] ?: true,
                 textShadow = prefs[Keys.WM_SHADOW] ?: true,
@@ -145,13 +153,35 @@ class SettingsDataStore(private val context: Context) {
             )
 
             val presets = parsePresetsJson(prefs[Keys.SAVED_PRESETS_JSON])
+            val saveDestination = enumOrDefault(prefs[Keys.SAVE_DESTINATION], SaveDestination.GALLERY)
+            val savedTreeUri = prefs[Keys.CUSTOM_OUTPUT_TREE_URI]?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            val savedFolderName = prefs[Keys.CUSTOM_OUTPUT_FOLDER_NAME]?.takeIf { it.isNotBlank() } ?: "Folder Pilihan"
+            val customOutputFolder = savedTreeUri?.let { OutputFolderInfo(treeUri = it, displayName = savedFolderName) }
 
             StoredStudioPrefs(
                 compression = compression,
                 watermark = watermark,
-                savedPresets = presets
+                savedPresets = presets,
+                saveDestination = saveDestination,
+                customOutputFolder = customOutputFolder
             )
         }.first()
+    }
+
+    suspend fun saveOutputDestination(
+        destination: SaveDestination,
+        customOutputFolder: OutputFolderInfo?
+    ) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.SAVE_DESTINATION] = destination.name
+            if (customOutputFolder != null) {
+                prefs[Keys.CUSTOM_OUTPUT_TREE_URI] = customOutputFolder.treeUri.toString()
+                prefs[Keys.CUSTOM_OUTPUT_FOLDER_NAME] = customOutputFolder.displayName
+            } else {
+                prefs.remove(Keys.CUSTOM_OUTPUT_TREE_URI)
+                prefs.remove(Keys.CUSTOM_OUTPUT_FOLDER_NAME)
+            }
+        }
     }
 
     suspend fun saveCompression(config: CompressionConfig) {
@@ -333,10 +363,10 @@ class SettingsDataStore(private val context: Context) {
                     preserveOriginalFileName = true,
                     exifDateSource = enumOrDefault(c.optString("exifDateSource"), ExifDateSource.CAMERA_ORIGINAL),
                     customExifEpochMs = c.optLong("customExifEpochMs", System.currentTimeMillis()),
-                    customFolderName = c.optString("customFolderName", "compress+wm+upload"),
+                    customFolderName = c.optString("customFolderName", "PictSync"),
                     uploadToGoogleDrive = c.optBoolean("uploadToGoogleDrive", false),
                     googleDriveFolderId = c.optString("googleDriveFolderId", "").takeIf { it.isNotBlank() },
-                    googleDriveFolderName = c.optString("googleDriveFolderName", "compress+wm+upload Drive"),
+                    googleDriveFolderName = c.optString("googleDriveFolderName", "PictSync Drive"),
                     googleDriveAccountEmail = c.optString("googleDriveAccountEmail", "").takeIf { it.isNotBlank() },
                     themeStyle = enumOrDefault(c.optString("themeStyle"), AppThemeChoice.CARBON_BLUE)
                 )
@@ -346,7 +376,7 @@ class SettingsDataStore(private val context: Context) {
                 val watermark = WatermarkConfig(
                     enabled = w.optBoolean("enabled", false),
                     type = enumOrDefault(w.optString("type"), WatermarkType.TEXT),
-                    text = w.optString("text", "© compress+wm+upload"),
+                    text = w.optString("text", "© PictSync"),
                     textColorArgb = w.optInt("textColorArgb", 0xFFFFFFFF.toInt()),
                     textBold = w.optBoolean("textBold", true),
                     textShadow = w.optBoolean("textShadow", true),

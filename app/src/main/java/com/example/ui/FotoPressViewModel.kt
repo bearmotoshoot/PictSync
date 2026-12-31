@@ -38,6 +38,7 @@ import com.example.model.PreviewState
 import com.example.model.ProcessingMode
 import com.example.model.SaveDestination
 import com.example.model.SavedStudioPreset
+import com.example.model.SessionHistoryEntry
 import com.example.model.SourcePhotoItem
 import com.example.model.StudioTab
 import com.example.model.WatermarkConfig
@@ -86,15 +87,19 @@ data class StudioUiState(
     val driveSearchError: String? = null,
     val driveUploadError: String? = null,
     val isEnsuringDriveFolder: Boolean = false,
-    val presetActive: Boolean = true,
-    val selectedPreset: com.example.model.CompressionPreset = com.example.model.CompressionPreset.PRESET_1152_JPEG,
     val queueSummary: QueueSummaryState = QueueSummaryState(),
+    val sessionHistory: List<SessionHistoryEntry> = emptyList(),
+    val batchPreviewIndex: Int = 0,
+    val tempCacheBytes: Long = 0L,
     val snackbarMessage: String? = null
 ) {
     val activePreviewPhoto: SourcePhotoItem?
         get() = when (mode) {
             ProcessingMode.SINGLE -> singlePhoto
-            ProcessingMode.BATCH -> batchPhotos.firstOrNull()
+            ProcessingMode.BATCH -> {
+                if (batchPhotos.isEmpty()) null
+                else batchPhotos[batchPreviewIndex.coerceIn(0, batchPhotos.lastIndex)]
+            }
         }
 
     val totalBatchOriginalBytes: Long
@@ -131,11 +136,27 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             val saved = withContext(Dispatchers.IO) { settingsDataStore.loadPrefs() }
             val initialLink = saved.compression.googleDriveFolderId?.takeIf { it.isNotBlank() }
                 ?.let { "https://drive.google.com/drive/folders/$it" }
+
+            val restoredCustomFolder = saved.customOutputFolder?.takeIf { folder ->
+                runCatching {
+                    getApplication<Application>().contentResolver.persistedUriPermissions.any { perm ->
+                        perm.uri == folder.treeUri && perm.isWritePermission
+                    }
+                }.getOrDefault(false)
+            }
+            val restoredSaveDest = if (saved.saveDestination == SaveDestination.CUSTOM_FOLDER && restoredCustomFolder != null) {
+                SaveDestination.CUSTOM_FOLDER
+            } else {
+                SaveDestination.GALLERY
+            }
+
             _uiState.update {
                 it.copy(
                     compressionConfig = saved.compression,
                     watermarkConfig = saved.watermark,
                     savedPresets = saved.savedPresets,
+                    saveDestination = restoredSaveDest,
+                    customOutputFolder = restoredCustomFolder,
                     googleDriveFolderLink = initialLink,
                     hasUnsavedChanges = false
                 )
@@ -146,18 +167,25 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                 searchDriveFilesNow(saved.compression.googleDriveAccountEmail, "")
             }
             observeLatestQueueSession()
+            refreshTempCacheSize()
         }
     }
 
     private fun observeLatestQueueSession() {
         viewModelScope.launch {
             queueRepository.observeLatestSessionId().collect { sessionId ->
-                if (!sessionId.isNullOrBlank()) {
+                if (!sessionId.isNullOrBlank() && _uiState.value.queueSummary.sessionId.isNullOrBlank()) {
                     observeQueueSession(sessionId)
                 }
             }
         }
         viewModelScope.launch {
+            queueRepository.observeSessionHistory().collect { history ->
+                _uiState.update { it.copy(sessionHistory = history) }
+            }
+        }
+        viewModelScope.launch {
+            var wasRunning = false
             WorkManager.getInstance(getApplication())
                 .getWorkInfosForUniqueWorkFlow(UploadQueueWorker.UNIQUE_WORK_NAME)
                 .collect { infos ->
@@ -167,6 +195,10 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     _uiState.update { state ->
                         state.copy(queueSummary = state.queueSummary.copy(isWorkerRunning = running))
                     }
+                    if (wasRunning && !running) {
+                        refreshTempCacheSize()
+                    }
+                    wasRunning = running
                 }
         }
     }
@@ -197,6 +229,9 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             if (state.driveSearchResults.isEmpty() && !state.isSearchingDriveFiles) {
                 searchDriveFilesNow(state.compressionConfig.googleDriveAccountEmail, state.driveSearchQuery)
             }
+        }
+        if (tab == StudioTab.SETTINGS) {
+            refreshTempCacheSize()
         }
     }
 
@@ -244,6 +279,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     isScanningFolder = false,
                     batchFolderName = scanResult.folderName,
                     batchPhotos = scanResult.photos,
+                    batchPreviewIndex = 0,
                     activeTab = if (it.activeTab == StudioTab.RESULTS) StudioTab.COMPRESS else it.activeTab,
                     snackbarMessage = if (scanResult.photos.isEmpty()) {
                         "Tidak ditemukan foto di folder \"${scanResult.folderName}\"."
@@ -256,7 +292,36 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun prevBatchSample() {
+        val total = _uiState.value.batchPhotos.size
+        if (total <= 1) return
+        _uiState.update { state ->
+            val current = state.batchPreviewIndex.coerceIn(0, total - 1)
+            val prev = if (current == 0) total - 1 else current - 1
+            state.copy(batchPreviewIndex = prev)
+        }
+        scheduleLivePreview()
+    }
 
+    fun nextBatchSample() {
+        val total = _uiState.value.batchPhotos.size
+        if (total <= 1) return
+        _uiState.update { state ->
+            val current = state.batchPreviewIndex.coerceIn(0, total - 1)
+            val next = (current + 1) % total
+            state.copy(batchPreviewIndex = next)
+        }
+        scheduleLivePreview()
+    }
+
+    fun selectBatchSample(index: Int) {
+        val total = _uiState.value.batchPhotos.size
+        if (total == 0) return
+        val clamped = index.coerceIn(0, total - 1)
+        if (_uiState.value.batchPreviewIndex == clamped) return
+        _uiState.update { it.copy(batchPreviewIndex = clamped) }
+        scheduleLivePreview()
+    }
 
     fun toggleIncludeSubfolders(include: Boolean) {
         val treeUri = _uiState.value.batchSourceTreeUri
@@ -269,7 +334,8 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
     fun removeBatchPhoto(id: String) {
         _uiState.update { state ->
             val updated = state.batchPhotos.filterNot { it.id == id }
-            state.copy(batchPhotos = updated)
+            val nextIndex = if (updated.isEmpty()) 0 else state.batchPreviewIndex.coerceIn(0, updated.lastIndex)
+            state.copy(batchPhotos = updated, batchPreviewIndex = nextIndex)
         }
         scheduleLivePreview()
     }
@@ -283,6 +349,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     batchPhotos = emptyList(),
                     batchFolderName = null,
                     batchSourceTreeUri = null,
+                    batchPreviewIndex = 0,
                     previewState = PreviewState()
                 )
             }
@@ -329,18 +396,26 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 mediaRepository.getTreeDisplayName(treeUri)
             }
+            val folderInfo = OutputFolderInfo(treeUri, name)
+            withContext(Dispatchers.IO) {
+                settingsDataStore.saveOutputDestination(SaveDestination.CUSTOM_FOLDER, folderInfo)
+            }
             _uiState.update {
                 it.copy(
                     saveDestination = SaveDestination.CUSTOM_FOLDER,
-                    customOutputFolder = OutputFolderInfo(treeUri, name),
-                    snackbarMessage = "Folder output diatur ke \"$name\"."
+                    customOutputFolder = folderInfo,
+                    snackbarMessage = "Folder output tetap diatur ke \"$name\"."
                 )
             }
         }
     }
 
     fun setSaveDestination(destination: SaveDestination) {
+        val currentFolder = _uiState.value.customOutputFolder
         _uiState.update { it.copy(saveDestination = destination) }
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsDataStore.saveOutputDestination(destination, currentFolder)
+        }
     }
 
     // Compression controls
@@ -368,19 +443,100 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateGoogleDriveFolderName(name: String) = updateCompression {
         it.copy(googleDriveFolderName = name, googleDriveFolderId = null)
     }
-    fun selectDriveFolder(folderId: String?, folderName: String) = updateCompression {
-        it.copy(
-            googleDriveFolderId = folderId?.takeIf { id -> id.isNotBlank() },
-            googleDriveFolderName = folderName.ifBlank { "compress+wm+upload Drive" }
-        )
+    fun selectDriveFolder(folderId: String?, folderName: String) {
+        val cleanId = folderId?.takeIf { id -> id.isNotBlank() }
+        updateCompression {
+            it.copy(
+                googleDriveFolderId = cleanId,
+                googleDriveFolderName = folderName.ifBlank { "PictSync Drive" }
+            )
+        }
+        val link = cleanId?.let { "https://drive.google.com/drive/folders/$it" }
+        _uiState.update { it.copy(googleDriveFolderLink = link ?: it.googleDriveFolderLink) }
+        refreshDriveFiles()
     }
+
     fun updateGoogleDriveAccountEmail(email: String) {
         val cleaned = email.trim().ifBlank { null }
         updateCompression { it.copy(googleDriveAccountEmail = cleaned) }
         if (cleaned == null) {
-            _uiState.update { it.copy(driveQuota = null, driveFolders = emptyList()) }
+            _uiState.update {
+                it.copy(
+                    driveQuota = null,
+                    driveFolders = emptyList(),
+                    driveSearchResults = emptyList(),
+                    driveSearchError = null,
+                    googleDriveFolderLink = null
+                )
+            }
         }
     }
+
+    fun disconnectGoogleDrive() {
+        val updated = _uiState.value.compressionConfig.copy(
+            googleDriveAccountEmail = null,
+            googleDriveFolderId = null,
+            uploadToGoogleDrive = false
+        )
+        _uiState.update {
+            it.copy(
+                compressionConfig = updated,
+                driveQuota = null,
+                driveFolders = emptyList(),
+                driveSearchResults = emptyList(),
+                driveSearchError = null,
+                driveUploadError = null,
+                googleDriveFolderLink = null,
+                snackbarMessage = "Koneksi akun Google Drive diputuskan."
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) { settingsDataStore.saveCompression(updated) }
+    }
+
+    fun refreshTempCacheSize() {
+        viewModelScope.launch {
+            val total = withContext(Dispatchers.IO) {
+                computeTempSessionCacheBytes(getApplication<Application>().cacheDir)
+            }
+            _uiState.update { it.copy(tempCacheBytes = total) }
+        }
+    }
+
+    fun clearTempCache() {
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                val cacheDir = getApplication<Application>().cacheDir
+                val before = computeTempSessionCacheBytes(cacheDir)
+                cacheDir.listFiles()
+                    ?.filter { it.isDirectory && it.name.startsWith("session_") }
+                    ?.forEach { it.deleteRecursively() }
+                before
+            }
+            _uiState.update {
+                it.copy(
+                    tempCacheBytes = 0L,
+                    snackbarMessage = if (freed > 0L) {
+                        "Cache sementara dibersihkan (${FormatUtils.formatBytes(freed)}). Riwayat sesi & Galeri tetap aman."
+                    } else {
+                        "Cache sementara sudah bersih."
+                    }
+                )
+            }
+        }
+    }
+
+    private fun computeTempSessionCacheBytes(cacheDir: File): Long {
+        fun dirSize(file: File): Long {
+            if (!file.exists()) return 0L
+            if (file.isFile) return file.length()
+            return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+        }
+        return cacheDir.listFiles()
+            ?.filter { it.isDirectory && it.name.startsWith("session_") }
+            ?.sumOf { dirSize(it) }
+            ?: 0L
+    }
+
     fun updateThemeStyle(style: AppThemeChoice) = updateCompression { it.copy(themeStyle = style) }
 
     fun refreshDriveQuota(preferredEmail: String? = null) {
@@ -469,7 +625,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             selectDriveFolder(parsedId, "Folder Drive (${parsedId.take(8)}…)")
             _uiState.update { it.copy(snackbarMessage = "Lokasi folder Drive diterapkan.") }
         } else {
-            val cleanName = rawInput.trim().ifBlank { "compress+wm+upload Drive" }
+            val cleanName = rawInput.trim().ifBlank { "PictSync Drive" }
             selectDriveFolder(null, cleanName)
             _uiState.update { it.copy(snackbarMessage = "Nama folder Drive diatur ke \"$cleanName\".") }
         }
@@ -567,7 +723,6 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     val msg = when (result) {
                         is DriveApiResult.AuthError -> result.message
                         is DriveApiResult.ApiError -> result.message
-                        else -> "Gagal mengecek folder Google Drive."
                     }
                     _uiState.update {
                         it.copy(
@@ -658,23 +813,24 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun togglePresetActive(active: Boolean) {
-        _uiState.update { it.copy(presetActive = active) }
-    }
-
-    fun setSelectedPreset(preset: com.example.model.CompressionPreset) {
-        _uiState.update {
-            it.copy(
-                selectedPreset = preset,
-                compressionConfig = it.compressionConfig.copy(
-                    quality = preset.quality,
-                    format = preset.format,
-                    dimensionMode = DimensionMode.MAX_BOUNDS,
-                    maxWidthPx = preset.maxWidth,
-                    maxHeightPx = preset.maxHeight
-                )
-            )
-        }
+    fun applyQuickProfile(
+        quality: Int,
+        targetSizeEnabled: Boolean,
+        targetSizeKb: Int,
+        dimensionMode: DimensionMode,
+        maxWidthPx: Int,
+        maxHeightPx: Int,
+        format: OutputFormat
+    ) = updateCompression {
+        it.copy(
+            quality = quality.coerceIn(10, 100),
+            targetSizeEnabled = targetSizeEnabled,
+            targetSizeKb = targetSizeKb.coerceIn(10, 20000),
+            dimensionMode = dimensionMode,
+            maxWidthPx = maxWidthPx.coerceIn(100, 8000),
+            maxHeightPx = maxHeightPx.coerceIn(100, 8000),
+            format = format
+        )
     }
 
     // Compression EXIF & Naming controls
@@ -712,17 +868,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         viewModelScope.launch {
-            val effectiveComp = if (state.presetActive) {
-                state.compressionConfig.copy(
-                    format = OutputFormat.JPEG,
-                    quality = state.selectedPreset.quality,
-                    dimensionMode = DimensionMode.BOUNDING_BOX,
-                    maxWidthPx = 1152,
-                    maxHeightPx = 768
-                )
-            } else {
-                state.compressionConfig.copy(format = OutputFormat.JPEG)
-            }
+            val effectiveComp = state.compressionConfig
             withContext(Dispatchers.IO) {
                 settingsDataStore.saveCompression(effectiveComp)
                 settingsDataStore.saveWatermark(state.watermarkConfig)
@@ -754,7 +900,10 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                             sequenceIndex = idx + 1,
                             sourceUri = item.uri.toString(),
                             origName = item.displayName,
-                            outputFileName = FormatUtils.buildOutputFileName(item.displayName),
+                            outputFileName = FormatUtils.buildOutputFileName(
+                                sourceName = item.displayName,
+                                extension = effectiveComp.format.extension
+                            ),
                             originalBytes = item.sizeBytes,
                             width = item.width,
                             height = item.height,
@@ -814,9 +963,16 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(snackbarMessage = "Mengulangi ${state.queueSummary.failedCount} item yang gagal...") }
     }
 
-    suspend fun getOrCreateManifestFile(asCsv: Boolean): File? = withContext(Dispatchers.IO) {
-        val sessionId = _uiState.value.queueSummary.sessionId ?: return@withContext null
-        val (jsonFile, csvFile) = queueRepository.exportManifestFiles(sessionId, getApplication<Application>().cacheDir)
+    fun selectHistorySession(sessionId: String) {
+        observeQueueSession(sessionId)
+    }
+
+    suspend fun getOrCreateManifestFile(
+        asCsv: Boolean,
+        sessionId: String? = null
+    ): File? = withContext(Dispatchers.IO) {
+        val targetSessionId = sessionId ?: _uiState.value.queueSummary.sessionId ?: return@withContext null
+        val (jsonFile, csvFile) = queueRepository.exportManifestFiles(targetSessionId, getApplication<Application>().cacheDir)
         if (asCsv) csvFile else jsonFile
     }
 
@@ -1021,11 +1177,18 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         if (state.batchProgress.isRunning) return
 
-        val queue = when (state.mode) {
+        val rawQueue = when (state.mode) {
             ProcessingMode.SINGLE -> listOfNotNull(state.singlePhoto)
             ProcessingMode.BATCH -> state.batchPhotos
         }
-        if (queue.isEmpty()) return
+        if (rawQueue.isEmpty()) return
+        val queue = rawQueue.sortedWith(
+            compareBy<SourcePhotoItem>(
+                { FormatUtils.buildBurstSortKey(it.exifMetadata.dateTimeOriginal, it.exifMetadata.subSecTimeOriginal, it.lastModifiedMs).first },
+                { FormatUtils.buildBurstSortKey(it.exifMetadata.dateTimeOriginal, it.exifMetadata.subSecTimeOriginal, it.lastModifiedMs).second },
+                { it.displayName }
+            )
+        )
 
         if (state.saveDestination == SaveDestination.CUSTOM_FOLDER && state.customOutputFolder == null) {
             _uiState.update { it.copy(snackbarMessage = "Pilih folder output terlebih dahulu atau gunakan Galeri.") }
@@ -1042,28 +1205,12 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                 val subfolderLabel: String?
             )
 
-            val preset = state.selectedPreset
-            val jobsToProcess = if (state.presetActive) {
-                listOf(
-                    ProcessJobConfig(
-                        compression = state.compressionConfig.copy(
-                            quality = preset.quality,
-                            format = OutputFormat.JPEG,
-                            dimensionMode = DimensionMode.BOUNDING_BOX,
-                            maxWidthPx = preset.maxWidth,
-                            maxHeightPx = preset.maxHeight
-                        ),
-                        subfolderLabel = preset.subfolderName
-                    )
+            val jobsToProcess = listOf(
+                ProcessJobConfig(
+                    compression = state.compressionConfig,
+                    subfolderLabel = null
                 )
-            } else {
-                listOf(
-                    ProcessJobConfig(
-                        compression = state.compressionConfig,
-                        subfolderLabel = null
-                    )
-                )
-            }
+            )
 
             val totalOpsCount = queue.size * jobsToProcess.size
             val uploadBatchesCount = if (uploadToDrive) ((totalOpsCount + 199) / 200).coerceAtLeast(1) else 0
@@ -1420,6 +1567,39 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     "Gagal memproses foto."
                 }
 
+                // Catat sesi ke Riwayat Sesi Room (termasuk mode proses langsung)
+                if (newResults.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        val fgEntities = newResults.mapIndexed { idx, res ->
+                            val manifest = manifestMetaByResultId[res.id]
+                            val hashKey = res.hash12?.takeIf { it.isNotBlank() } ?: res.id.take(12)
+                            QueueItemEntity(
+                                sessionId = sessionId,
+                                hash12 = hashKey,
+                                sequenceIndex = idx + 1,
+                                sourceUri = res.outputUri.toString(),
+                                origName = res.sourceName,
+                                outputFileName = res.outputName,
+                                mimeType = res.format.mimeType,
+                                originalBytes = res.originalBytes,
+                                compressedBytes = res.compressedBytes,
+                                width = res.outputWidth,
+                                height = res.outputHeight,
+                                sizeKB = res.compressedBytes / 1024.0,
+                                dateTimeOriginal = manifest?.dateTimeOriginal,
+                                subSecTimeOriginal = manifest?.subSecTimeOriginal,
+                                driveFileId = manifest?.driveFileId,
+                                driveFolderId = driveFolderLink?.substringAfterLast("/")?.takeIf { it.isNotBlank() },
+                                status = manifest?.status ?: "done",
+                                burstContextText = res.burstContextText
+                            )
+                        }
+                        queueRepository.enqueueItems(fgEntities)
+                        queueRepository.exportManifestFiles(sessionId, getApplication<Application>().cacheDir)
+                    }
+                    observeQueueSession(sessionId)
+                }
+
                 _uiState.update {
                     it.copy(
                         batchProgress = BatchProgress(isRunning = false),
@@ -1435,7 +1615,13 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     refreshDriveQuota(state.compressionConfig.googleDriveAccountEmail)
                     refreshDriveFiles()
                 }
+                refreshTempCacheSize()
             } catch (_: CancellationException) {
+                if (newResults.isEmpty()) {
+                    runCatching {
+                        File(getApplication<Application>().cacheDir, sessionId).deleteRecursively()
+                    }
+                }
                 _uiState.update {
                     it.copy(
                         batchProgress = BatchProgress(isRunning = false),
@@ -1530,6 +1716,24 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
 
+                val sessionFolderId = if (resolvedFolderId != null) {
+                    val sessionName = state.queueSummary.sessionId?.takeIf { it.startsWith("session_") }
+                        ?: FormatUtils.buildSessionId()
+                    val sub = withContext(Dispatchers.IO) {
+                        googleDriveUploader.findOrCreateSubfolder(
+                            account = driveAccount,
+                            folderName = sessionName,
+                            parentFolderId = resolvedFolderId
+                        )
+                    }
+                    if (sub?.webViewLink != null) {
+                        folderLink = sub.webViewLink
+                    }
+                    sub?.id ?: resolvedFolderId
+                } else {
+                    state.compressionConfig.googleDriveFolderId
+                }
+
                 if (errorDetail == null) {
                     uploadBatches.forEachIndexed { batchIdx, batchItems ->
                         if (batchIdx > 0) {
@@ -1568,7 +1772,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                                         fileName = item.outputName,
                                         mimeType = item.format.mimeType,
                                         targetFolderName = state.compressionConfig.googleDriveFolderName,
-                                        targetFolderId = resolvedFolderId ?: state.compressionConfig.googleDriveFolderId,
+                                        targetFolderId = sessionFolderId,
                                         description = item.burstContextText
                                     )
                                 }

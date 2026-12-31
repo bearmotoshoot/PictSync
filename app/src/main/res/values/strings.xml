@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">compress+wm+upload</string>
-    <string name="tagline_studio">Studio Kompresi &amp; Watermark</string>
+    <string name="app_name">PictSync</string>
+    <string name="tagline_studio">Kompres • Watermark • Drive</string>
     <string name="mode_single">Satuan</string>
     <string name="mode_batch">Batch Folder</string>
     <string name="tab_compress">Kompresi</string>

@@ -6,6 +6,17 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class SessionHistoryRow(
+    val sessionId: String,
+    val totalCount: Int,
+    val doneCount: Int,
+    val failedCount: Int,
+    val totalOriginalBytes: Long,
+    val totalCompressedBytes: Long,
+    val lastUpdatedMs: Long,
+    val driveFolderId: String?
+)
+
 @Dao
 interface QueueDao {
 
@@ -14,6 +25,22 @@ interface QueueDao {
 
     @Query("SELECT sessionId FROM upload_queue ORDER BY updatedAtMs DESC LIMIT 1")
     fun observeLatestSessionId(): Flow<String?>
+
+    @Query(
+        "SELECT sessionId, " +
+            "COUNT(*) AS totalCount, " +
+            "SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS doneCount, " +
+            "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failedCount, " +
+            "COALESCE(SUM(originalBytes), 0) AS totalOriginalBytes, " +
+            "COALESCE(SUM(compressedBytes), 0) AS totalCompressedBytes, " +
+            "MAX(updatedAtMs) AS lastUpdatedMs, " +
+            "MAX(driveFolderId) AS driveFolderId " +
+            "FROM upload_queue " +
+            "GROUP BY sessionId " +
+            "ORDER BY lastUpdatedMs DESC " +
+            "LIMIT 20"
+    )
+    fun observeSessionHistory(): Flow<List<SessionHistoryRow>>
 
     @Query("SELECT * FROM upload_queue WHERE sessionId = :sessionId ORDER BY sequenceIndex ASC, hash12 ASC")
     suspend fun getSessionItems(sessionId: String): List<QueueItemEntity>

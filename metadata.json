@@ -1,6 +1,6 @@
 {
-  "name": "compress+wm+upload",
-  "description": "Aplikasi kompresi foto batch/satuan, watermark, EXIF, dan upload Google Drive.",
+  "name": "PictSync",
+  "description": "Aplikasi kompresi foto batch/satuan, watermark, EXIF, dan sinkronisasi Google Drive.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

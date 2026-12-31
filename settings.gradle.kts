@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FotoPress"
+rootProject.name = "PictSync"
 
 include(":app")

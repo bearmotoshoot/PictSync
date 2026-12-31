@@ -2,12 +2,14 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material3.Card
@@ -63,8 +67,7 @@ fun CompressionControlsPanel(
     onPreserveCameraExifToggle: (Boolean) -> Unit,
     onCompressionExifSourceChange: (ExifDateSource) -> Unit,
     onCompressionCustomExifTimeChange: (Long) -> Unit,
-    presetActive: Boolean,
-    onPresetActiveChange: (Boolean) -> Unit,
+    onApplyQuickProfile: (quality: Int, targetKbEnabled: Boolean, targetKb: Int, dimMode: DimensionMode, maxW: Int, maxH: Int, format: OutputFormat) -> Unit = { _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -74,51 +77,119 @@ fun CompressionControlsPanel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Preset Konfigurasi Kompresi (WebP 85% 768px)
+        // 0. Profil Cepat (Opsional, default terlipat agar tab Kompresi tetap ringkas)
+        var quickProfilesExpanded by remember { mutableStateOf(false) }
         Card(
             shape = cardShape,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { quickProfilesExpanded = !quickProfilesExpanded }
+                        .testTag("quick_profile_toggle_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Preset Konfigurasi Kompresi",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "Profil Cepat (Opsional)",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (presetActive) {
-                                val boxLabel = if (config.retryMode1280) "1280×854 / 854×1280" else "1152×768 / 768×1152"
-                                "Aktif: JPEG ${config.quality}% • Box $boxLabel • EXIF Inti"
+                            text = if (quickProfilesExpanded) {
+                                "Ketuk preset atau bebas ubah pengaturan di bawah"
                             } else {
-                                "Preset nonaktif (Kustom Bebas)"
+                                "Tersembunyi • Ketuk untuk tampilkan preset instan"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
-                        checked = presetActive,
-                        onCheckedChange = onPresetActiveChange,
-                        modifier = Modifier.testTag("preset_active_switch")
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (quickProfilesExpanded) "Tutup" else "Tampil",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (quickProfilesExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (quickProfilesExpanded) "Sembunyikan profil cepat" else "Tampilkan profil cepat",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = quickProfilesExpanded) {
+                    FlowRow(
+                        modifier = Modifier.padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val isBox85 = !config.targetSizeEnabled &&
+                            config.dimensionMode == DimensionMode.BOUNDING_BOX &&
+                            config.quality == 85 &&
+                            config.format == OutputFormat.JPEG
+                        FilterChip(
+                            selected = isBox85,
+                            onClick = {
+                                onApplyQuickProfile(85, false, config.targetSizeKb, DimensionMode.BOUNDING_BOX, 1152, 768, OutputFormat.JPEG)
+                            },
+                            label = { Text("Box 1152px • 85%", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("quick_profile_box_85")
+                        )
+
+                        val isWeb200 = config.targetSizeEnabled &&
+                            config.targetSizeKb == 200 &&
+                            config.dimensionMode == DimensionMode.BOUNDING_BOX
+                        FilterChip(
+                            selected = isWeb200,
+                            onClick = {
+                                onApplyQuickProfile(85, true, 200, DimensionMode.BOUNDING_BOX, 1152, 768, OutputFormat.JPEG)
+                            },
+                            label = { Text("Hemat Web ≤ 200 KB", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("quick_profile_web_200kb")
+                        )
+
+                        val isHd90 = !config.targetSizeEnabled &&
+                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
+                            config.maxWidthPx == 1920 &&
+                            config.quality == 90
+                        FilterChip(
+                            selected = isHd90,
+                            onClick = {
+                                onApplyQuickProfile(90, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1920, 1920, OutputFormat.JPEG)
+                            },
+                            label = { Text("HD Tajam 1920px • 90%", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("quick_profile_hd_90")
+                        )
+                    }
                 }
             }
         }
 
-        // 1. Target Ukuran (KB) & Kualitas (Disabled when presetActive is true)
+        // 1. Target Ukuran (KB) & Kualitas (Selalu terbuka & fleksibel)
         androidx.compose.material3.Surface(
             shape = cardShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (presetActive) 0.5f else 1.0f),
+            color = MaterialTheme.colorScheme.surfaceContainer,
             border = cardBorder
         ) {
             Column(
@@ -136,14 +207,14 @@ fun CompressionControlsPanel(
                         modifier = Modifier.weight(1f)
                     ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (presetActive) 0.5f else 1f),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.Compress,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = if (presetActive) 0.4f else 1f),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(7.dp)
                             )
                         }
@@ -151,24 +222,23 @@ fun CompressionControlsPanel(
                             Text(
                                 text = "Target Ukuran (KB)",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (presetActive) 0.5f else 1f)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (presetActive) "Terkunci oleh Preset 1152×768" else "Otomatis cari kualitas terbaik di bawah batas KB",
+                                text = "Otomatis cari kualitas terbaik di bawah batas KB",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (presetActive) 0.5f else 1f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Switch(
-                        checked = config.targetSizeEnabled && !presetActive,
-                        onCheckedChange = { if (!presetActive) onTargetSizeToggle(it) },
-                        enabled = !presetActive,
+                        checked = config.targetSizeEnabled,
+                        onCheckedChange = onTargetSizeToggle,
                         modifier = Modifier.testTag("target_kb_switch")
                     )
                 }
 
-                AnimatedVisibility(visible = config.targetSizeEnabled && !presetActive) {
+                AnimatedVisibility(visible = config.targetSizeEnabled) {
                     var targetKbText by remember(config.targetSizeKb) {
                         mutableStateOf(config.targetSizeKb.toString())
                     }
@@ -212,7 +282,7 @@ fun CompressionControlsPanel(
                     }
                 }
 
-                if (!config.targetSizeEnabled && !presetActive) {
+                if (!config.targetSizeEnabled) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -241,20 +311,14 @@ fun CompressionControlsPanel(
                             modifier = Modifier.testTag("quality_slider")
                         )
                     }
-                } else if (presetActive) {
-                    Text(
-                        text = "Kualitas: ${config.quality}% • JPEG (4:2:0) • Terkunci Preset",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }
 
-        // 2. Dimensi / Resolusi & Format Output (Disabled when presetActive is true)
+        // 2. Dimensi / Resolusi & Format Output (Selalu terbuka & fleksibel)
         androidx.compose.material3.Surface(
             shape = cardShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (presetActive) 0.5f else 1.0f),
+            color = MaterialTheme.colorScheme.surfaceContainer,
             border = cardBorder
         ) {
             Column(
@@ -268,16 +332,14 @@ fun CompressionControlsPanel(
                     Icon(
                         Icons.Rounded.PhotoSizeSelectLarge,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = if (presetActive) 0.4f else 1f)
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (presetActive) "Dimensi & Format (Box 1152×768 • Terkunci)" else "Dimensi & Format Output",
+                        text = "Dimensi & Format Output",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (presetActive) 0.5f else 1f)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-
-                if (!presetActive) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         DimensionMode.entries.forEachIndexed { index, mode ->
                             SegmentedButton(
@@ -375,14 +437,6 @@ fun CompressionControlsPanel(
                             }
                         }
                     }
-                } else {
-                    val boxText = if (config.retryMode1280) "1280×854 / 854×1280" else "1152×768 / 768×1152"
-                    Text(
-                        text = "Fit-inside: $boxText • Format wajib: JPEG (tanpa crop/upscale)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
         }
 

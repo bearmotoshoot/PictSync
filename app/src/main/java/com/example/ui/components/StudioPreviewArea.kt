@@ -18,16 +18,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -45,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +85,9 @@ fun StudioPreviewArea(
     onToggleSubfolders: (Boolean) -> Unit,
     onRemoveBatchPhoto: (String) -> Unit,
     onClearSelection: () -> Unit,
+    onPrevBatchSample: () -> Unit = {},
+    onNextBatchSample: () -> Unit = {},
+    onSelectBatchSample: (Int) -> Unit = {},
     compact: Boolean = false,
     previewHeight: Dp = if (compact) 152.dp else 236.dp,
     modifier: Modifier = Modifier
@@ -123,6 +130,9 @@ fun StudioPreviewArea(
                 onToggleSubfolders = onToggleSubfolders,
                 onRemoveBatchPhoto = onRemoveBatchPhoto,
                 onClearSelection = onClearSelection,
+                onPrevBatchSample = onPrevBatchSample,
+                onNextBatchSample = onNextBatchSample,
+                onSelectBatchSample = onSelectBatchSample,
                 modifier = modifier
             )
         }
@@ -198,7 +208,7 @@ private fun EmptyStudioCard(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("pick_single_photo_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -211,7 +221,7 @@ private fun EmptyStudioCard(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("pick_folder_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -295,16 +305,17 @@ private fun SinglePhotoPreviewCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = Color.Black.copy(alpha = 0.68f),
+                        color = Color.Black.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(50))
                             .clickable { showOriginal = !showOriginal }
                             .testTag("compare_toggle_badge")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -315,7 +326,7 @@ private fun SinglePhotoPreviewCard(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = if (showOriginal) "ASLI" else "LIVE PREVIEW",
+                                text = if (showOriginal) "FOTO ASLI" else "LIVE • Tahan: Asli",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White
@@ -331,15 +342,13 @@ private fun SinglePhotoPreviewCard(
                         ) {
                             IconButton(
                                 onClick = onPickSinglePhoto,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("change_single_photo_button")
+                                modifier = Modifier.testTag("change_single_photo_button")
                             ) {
                                 Icon(
                                     Icons.Rounded.Refresh,
                                     contentDescription = "Ganti foto",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -350,15 +359,13 @@ private fun SinglePhotoPreviewCard(
                         ) {
                             IconButton(
                                 onClick = onPickFolder,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("switch_to_folder_button")
+                                modifier = Modifier.testTag("switch_to_folder_button")
                             ) {
                                 Icon(
                                     Icons.Rounded.CreateNewFolder,
                                     contentDescription = "Pilih folder",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -369,15 +376,13 @@ private fun SinglePhotoPreviewCard(
                         ) {
                             IconButton(
                                 onClick = onClearSelection,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("clear_single_photo_button")
+                                modifier = Modifier.testTag("clear_single_photo_button")
                             ) {
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = "Hapus pilihan foto",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -522,10 +527,15 @@ private fun BatchQueuePreviewCard(
     onToggleSubfolders: (Boolean) -> Unit,
     onRemoveBatchPhoto: (String) -> Unit,
     onClearSelection: () -> Unit,
+    onPrevBatchSample: () -> Unit,
+    onNextBatchSample: () -> Unit,
+    onSelectBatchSample: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showOriginalSample by remember { mutableStateOf(false) }
-    val firstPhoto = uiState.batchPhotos.firstOrNull()
+    val totalCount = uiState.batchPhotos.size
+    val activeIdx = if (totalCount > 0) uiState.batchPreviewIndex.coerceIn(0, totalCount - 1) else 0
+    val activeSamplePhoto = uiState.batchPhotos.getOrNull(activeIdx)
     val preview = uiState.previewState
     val sampleBitmap = remember(preview.previewBytes) {
         preview.previewBytes?.let { bytes ->
@@ -563,35 +573,44 @@ private fun BatchQueuePreviewCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(if (compact) 86.dp else 96.dp)
+                            .size(if (compact) 90.dp else 100.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.background)
-                            .clickable { showOriginalSample = !showOriginalSample }
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        showOriginalSample = true
+                                        tryAwaitRelease()
+                                        showOriginalSample = false
+                                    },
+                                    onTap = { showOriginalSample = !showOriginalSample }
+                                )
+                            }
                     ) {
                         if (!showOriginalSample && sampleBitmap != null) {
                             Image(
                                 bitmap = sampleBitmap,
-                                contentDescription = "Pratinjau sampel folder",
+                                contentDescription = "Pratinjau sampel folder #${activeIdx + 1}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                        } else if (firstPhoto != null) {
+                        } else if (activeSamplePhoto != null) {
                             AsyncImage(
-                                model = firstPhoto.uri,
-                                contentDescription = "Sampel foto asli",
+                                model = activeSamplePhoto.uri,
+                                contentDescription = "Sampel foto asli #${activeIdx + 1}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                         Surface(
-                            color = Color.Black.copy(alpha = 0.68f),
+                            color = Color.Black.copy(alpha = 0.72f),
                             shape = RoundedCornerShape(6.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(4.dp)
                         ) {
                             Text(
-                                text = if (showOriginalSample) "ASLI" else "LIVE #1",
+                                text = if (showOriginalSample) "ASLI #${activeIdx + 1}" else "LIVE #${activeIdx + 1}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -621,30 +640,34 @@ private fun BatchQueuePreviewCard(
                             )
                         }
                         Text(
-                            text = "${uiState.batchPhotos.size} foto • ${FormatUtils.formatBytes(uiState.totalBatchOriginalBytes)}",
+                            text = "$totalCount foto • ${FormatUtils.formatBytes(uiState.totalBatchOriginalBytes)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (preview.estimatedSizeBytes > 0L && firstPhoto != null) {
-                            val savings = FormatUtils.calculateSavingsPercent(firstPhoto.sizeBytes, preview.estimatedSizeBytes)
+                        if (preview.estimatedSizeBytes > 0L && activeSamplePhoto != null) {
+                            val savings = FormatUtils.calculateSavingsPercent(activeSamplePhoto.sizeBytes, preview.estimatedSizeBytes)
                             Text(
-                                text = "Sampel #1 → ${FormatUtils.formatBytes(preview.estimatedSizeBytes)} (${if (savings >= 0) "-$savings%" else "+${-savings}%"})",
+                                text = "Sampel #${activeIdx + 1} → ${FormatUtils.formatBytes(preview.estimatedSizeBytes)} (${if (savings >= 0) "-$savings%" else "+${-savings}%"})",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
+                        // Switcher sampel foto + aksi folder/foto dengan target sentuh >= 48.dp
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(
                                 onClick = onPickFolder,
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 40.dp)
                                     .testTag("batch_repick_folder_button")
                             ) {
                                 Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -654,9 +677,10 @@ private fun BatchQueuePreviewCard(
                             OutlinedButton(
                                 onClick = onPickSinglePhoto,
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 40.dp)
                                     .testTag("batch_switch_photo_button")
                             ) {
                                 Icon(Icons.Rounded.Photo, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -669,7 +693,7 @@ private fun BatchQueuePreviewCard(
                                     onClick = { onToggleSubfolders(!uiState.includeSubfolders) },
                                     label = { Text("Sub", style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .minimumInteractiveComponentSize()
                                         .testTag("include_subfolders_chip")
                                 )
                             }
@@ -678,11 +702,68 @@ private fun BatchQueuePreviewCard(
 
                     IconButton(
                         onClick = onClearSelection,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("clear_batch_button")
+                        modifier = Modifier.testTag("clear_batch_button")
                     ) {
                         Icon(Icons.Rounded.Close, contentDescription = "Bersihkan pilihan folder", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // Sample switcher bar for batch mode (works cleanly on both compact phones and tablets)
+                if (totalCount > 1 && activeSamplePhoto != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(
+                                onClick = onPrevBatchSample,
+                                modifier = Modifier.testTag("batch_prev_sample_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ChevronLeft,
+                                    contentDescription = "Sampel foto sebelumnya",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Sampel #${activeIdx + 1} / $totalCount • ${activeSamplePhoto.displayName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Tahan pratinjau untuk bandingkan foto Asli",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            IconButton(
+                                onClick = onNextBatchSample,
+                                modifier = Modifier.testTag("batch_next_sample_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = "Sampel foto berikutnya",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -691,12 +772,19 @@ private fun BatchQueuePreviewCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(uiState.batchPhotos, key = { it.id }) { item ->
+                        itemsIndexed(uiState.batchPhotos, key = { _, it -> it.id }) { idx, item ->
+                            val isSelectedSample = idx == activeIdx
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
                                     .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isSelectedSample) 2.dp else 0.dp,
+                                        color = if (isSelectedSample) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
                                     .background(MaterialTheme.colorScheme.background)
+                                    .clickable { onSelectBatchSample(idx) }
                             ) {
                                 AsyncImage(
                                     model = item.uri,
@@ -705,12 +793,13 @@ private fun BatchQueuePreviewCard(
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 Surface(
-                                    color = Color.Black.copy(alpha = 0.65f),
+                                    color = Color.Black.copy(alpha = 0.7f),
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
+                                        .minimumInteractiveComponentSize()
                                         .padding(3.dp)
-                                        .size(18.dp)
+                                        .size(20.dp)
                                         .clickable { onRemoveBatchPhoto(item.id) }
                                 ) {
                                     Icon(

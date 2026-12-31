@@ -242,10 +242,10 @@ class MediaRepository(private val context: Context) {
     ): SavedOutputInfo {
         val outputFileName = FormatUtils.buildOutputFileName(
             sourceName = sourceName,
-            extension = "jpg",
-            preserveOriginalName = true
+            extension = format.extension,
+            preserveOriginalName = preserveOriginalFileName
         )
-        val folderName = customFolderName?.trim()?.ifBlank { "compress+wm+upload" } ?: "compress+wm+upload"
+        val folderName = customFolderName?.trim()?.ifBlank { "PictSync" } ?: "PictSync"
 
         if (destination == SaveDestination.CUSTOM_FOLDER && customTreeUri != null) {
             val savedUri = saveToCustomTree(bytes, outputFileName, format, customTreeUri)

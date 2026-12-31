@@ -2,15 +2,16 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,20 +21,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GpsOff
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,26 +58,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.engine.FormatUtils
-import com.example.worker.BatteryOptimizationHelper
 import com.example.model.AppThemeChoice
 import com.example.model.CompressionConfig
 import com.example.model.DriveStorageQuota
 import com.example.model.OutputFolderInfo
 import com.example.model.SaveDestination
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.ElectricBlueBright
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.PurplePrimary
+import com.example.ui.theme.themePreviewSpec
+import com.example.worker.BatteryOptimizationHelper
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsControlsPanel(
     config: CompressionConfig,
@@ -81,20 +79,20 @@ fun SettingsControlsPanel(
     customOutputFolder: OutputFolderInfo?,
     driveQuota: DriveStorageQuota?,
     isLoadingDriveQuota: Boolean,
+    tempCacheBytes: Long = 0L,
+    onClearTempCache: () -> Unit = {},
     onThemeChange: (AppThemeChoice) -> Unit,
-    onQualityPresetChange: (Int) -> Unit = {},
-    onRetryMode1280Toggle: (Boolean) -> Unit = {},
     onStripGpsToggle: (Boolean) -> Unit = {},
     onAutoDeleteCacheToggle: (Boolean) -> Unit = {},
     onWifiOnlyToggle: (Boolean) -> Unit = {},
     onRequestBatteryOptimization: () -> Unit = {},
-    onPreserveOriginalFileNameToggle: (Boolean) -> Unit,
     onCustomFolderNameChange: (String) -> Unit,
     onSaveDestinationChange: (SaveDestination) -> Unit,
     onPickOutputFolder: () -> Unit,
     onGoogleDriveAccountEmailChange: (String) -> Unit,
     onGoogleDriveFolderNameChange: (String) -> Unit,
     onConnectGoogleDriveClick: () -> Unit,
+    onDisconnectGoogleDrive: () -> Unit = {},
     onOpenDriveFolderPicker: () -> Unit,
     onRefreshDriveQuota: () -> Unit,
     modifier: Modifier = Modifier
@@ -110,7 +108,7 @@ fun SettingsControlsPanel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Pengaturan Ringkas Kompresi, Privasi GPS & Antrean Latar
+        // 0. Privasi, Cache & Antrean Latar
         Card(
             shape = cardShape,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
@@ -127,56 +125,13 @@ fun SettingsControlsPanel(
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column {
-                        Text("Kompresi & Antrean Ringkas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Privasi, Cache & Antrean Latar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "JPEG 4:2:0 • Fit-inside • Producer-Consumer (200/batch)",
+                            text = "GPS • Cache sementara • Jaringan & latar belakang",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-
-                // Kualitas JPEG cepat: 85% / 90%
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                    Text("Kualitas JPEG", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    SingleChoiceSegmentedButtonRow {
-                        listOf(85, 90).forEachIndexed { idx, q ->
-                            SegmentedButton(
-                                selected = config.quality == q,
-                                onClick = { onQualityPresetChange(q) },
-                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
-                                modifier = Modifier.testTag("quick_quality_$q")
-                            ) {
-                                Text("$q%")
-                            }
-                        }
-                    }
-                }
-
-                // Mode Retry 1280 px
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Mode Retry (1280 px)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = if (config.retryMode1280) "Aktif: 1280×854 / 854×1280 px" else "Standar: 1152×768 / 768×1152 px",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = config.retryMode1280,
-                        onCheckedChange = onRetryMode1280Toggle,
-                        modifier = Modifier.testTag("retry_mode_1280_switch")
-                    )
                 }
 
                 // Hapus GPS (default ON)
@@ -235,6 +190,51 @@ fun SettingsControlsPanel(
                     )
                 }
 
+                // Info Ukuran Cache Sementara + Tombol Bersihkan Aman
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Cache Sesi Sementara",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (tempCacheBytes > 0L) {
+                                    "Terpakai ${FormatUtils.formatBytes(tempCacheBytes)} • Riwayat & Galeri aman"
+                                } else {
+                                    "Bersih (0 B) • Riwayat sesi tetap tersimpan"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onClearTempCache,
+                            enabled = tempCacheBytes > 0L,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_cache_button")
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Bersihkan")
+                        }
+                    }
+                }
+
                 // Khusus Wi-Fi
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -283,7 +283,7 @@ fun SettingsControlsPanel(
             }
         }
 
-        // 1. Pemilihan Tema Aplikasi
+        // 1. Pemilihan Tema Aplikasi dengan Kartu Pratinjau Palet
         Card(
             shape = cardShape,
             border = cardBorder,
@@ -302,36 +302,35 @@ fun SettingsControlsPanel(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Text("Tema Tampilan Aplikasi", style = MaterialTheme.typography.titleMedium)
+                    Column {
+                        Text("Tema Tampilan Aplikasi", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Pilih nuansa palet warna sesuai kenyamanan mata",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AppThemeChoice.entries.forEach { theme ->
-                        val swatch = when (theme) {
-                            AppThemeChoice.CARBON_BLUE -> ElectricBlueBright
-                            AppThemeChoice.EMERALD_CYBERPUNK -> EmeraldPrimary
-                            AppThemeChoice.SUNSET_AMBER -> AmberPrimary
-                            AppThemeChoice.ROYAL_PURPLE -> PurplePrimary
-                            AppThemeChoice.MINIMAL_LIGHT -> ElectricBlue
-                        }
-                        FilterChip(
-                            selected = config.themeStyle == theme,
-                            onClick = { onThemeChange(theme) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
+                val themeRows = remember { AppThemeChoice.entries.chunked(2) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    themeRows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { theme ->
+                                ThemePreviewCard(
+                                    theme = theme,
+                                    selected = config.themeStyle == theme,
+                                    onClick = { onThemeChange(theme) },
+                                    modifier = Modifier.weight(1f)
                                 )
-                            },
-                            label = { Text(theme.label, style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("theme_chip_${theme.name.lowercase()}")
-                        )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -372,19 +371,29 @@ fun SettingsControlsPanel(
                         Column {
                             Text("Pertahankan Nama File Asli", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Contoh: DSC01234.JPG → DSC01234.jpg (tanpa prefix/nomor urut)",
+                                text = "Contoh: DSC01234.JPG → DSC01234.jpg",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    Switch(
-                        checked = true,
-                        onCheckedChange = { onPreserveOriginalFileNameToggle(true) },
-                        enabled = false,
-                        modifier = Modifier.testTag("preserve_original_name_switch")
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("preserve_original_name_badge")
+                    ) {
+                        Text(
+                            text = "Aktif Permanen",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -428,7 +437,7 @@ fun SettingsControlsPanel(
                             onCustomFolderNameChange(cleaned)
                         },
                         label = { Text("Nama Album/Folder di Galeri") },
-                        placeholder = { Text("compress+wm+upload") },
+                        placeholder = { Text("PictSync") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -441,7 +450,7 @@ fun SettingsControlsPanel(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("pick_output_folder_button")
                     ) {
                         Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -529,14 +538,11 @@ fun SettingsControlsPanel(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                IconButton(
-                                    onClick = onRefreshDriveQuota,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
+                                IconButton(onClick = onRefreshDriveQuota) {
                                     Icon(
                                         Icons.Rounded.Refresh,
                                         contentDescription = "Muat ulang kapasitas Drive",
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -628,7 +634,7 @@ fun SettingsControlsPanel(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("settings_pick_drive_folder_button")
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -649,13 +655,132 @@ fun SettingsControlsPanel(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("settings_connect_drive_button")
                 ) {
                     Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Pilih Akun / Hubungkan Google Sign-In")
+                    Text(
+                        text = if (config.googleDriveAccountEmail.isNullOrBlank()) {
+                            "Pilih Akun / Hubungkan Google Sign-In"
+                        } else {
+                            "Ganti / Hubungkan Ulang Google Sign-In"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+
+                if (!config.googleDriveAccountEmail.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = onDisconnectGoogleDrive,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_disconnect_drive_button")
+                    ) {
+                        Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Putuskan Akun Google Drive")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePreviewCard(
+    theme: AppThemeChoice,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val spec = remember(theme) { themePreviewSpec(theme) }
+    Surface(
+        color = spec.bg,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) spec.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .heightIn(min = 78.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("theme_chip_${theme.name.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Mini UI preview strip
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(spec.card)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(spec.primary)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(spec.secondary)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(spec.text.copy(alpha = 0.25f))
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Tema aktif",
+                            tint = spec.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = theme.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = spec.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = spec.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = spec.text.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

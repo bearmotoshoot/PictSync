@@ -15,7 +15,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,13 +37,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -65,12 +69,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -122,9 +129,9 @@ fun FotoPressScreen(
         }
     }
 
-    val exportManifestAndShare: (Boolean) -> Unit = { asCsv ->
+    val exportManifestAndShare: (String?, Boolean) -> Unit = { targetSessionId, asCsv ->
         scope.launch {
-            val file = viewModel.getOrCreateManifestFile(asCsv)
+            val file = viewModel.getOrCreateManifestFile(asCsv = asCsv, sessionId = targetSessionId)
             if (file == null || !file.exists()) {
                 Toast.makeText(context, "Belum ada sesi antrean untuk diekspor", Toast.LENGTH_SHORT).show()
             } else {
@@ -208,7 +215,11 @@ fun FotoPressScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
+                val activeOutputLabel = uiState.customOutputFolder?.displayName
+                    ?: "Galeri/${uiState.compressionConfig.customFolderName.ifBlank { "PictSync" }}"
                 StudioTopBar(
+                    driveEmail = uiState.compressionConfig.googleDriveAccountEmail,
+                    outputLabel = activeOutputLabel,
                     hasUnsavedChanges = uiState.hasUnsavedChanges,
                     onSavePresetClick = { showSavePresetDialog = true }
                 )
@@ -251,6 +262,9 @@ fun FotoPressScreen(
                                 onToggleSubfolders = viewModel::toggleIncludeSubfolders,
                                 onRemoveBatchPhoto = viewModel::removeBatchPhoto,
                                 onClearSelection = viewModel::clearSelection,
+                                onPrevBatchSample = viewModel::prevBatchSample,
+                                onNextBatchSample = viewModel::nextBatchSample,
+                                onSelectBatchSample = viewModel::selectBatchSample,
                                 compact = false
                             )
                         }
@@ -261,15 +275,17 @@ fun FotoPressScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            SavedPresetsBar(
-                                presets = uiState.savedPresets,
-                                activePresetId = uiState.activePresetId,
-                                hasUnsavedChanges = uiState.hasUnsavedChanges,
-                                onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
-                                onSaveNamedPresetClick = { showSavePresetDialog = true },
-                                onApplyPreset = viewModel::applySavedPreset,
-                                onDeletePreset = viewModel::deleteSavedPreset
-                            )
+                            if (uiState.savedPresets.isNotEmpty() || uiState.hasUnsavedChanges) {
+                                SavedPresetsBar(
+                                    presets = uiState.savedPresets,
+                                    activePresetId = uiState.activePresetId,
+                                    hasUnsavedChanges = uiState.hasUnsavedChanges,
+                                    onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
+                                    onSaveNamedPresetClick = { showSavePresetDialog = true },
+                                    onApplyPreset = viewModel::applySavedPreset,
+                                    onDeletePreset = viewModel::deleteSavedPreset
+                                )
+                            }
                             FloatingStudioTabBar(
                                 activeTab = uiState.activeTab,
                                 watermarkEnabled = uiState.watermarkConfig.enabled,
@@ -302,6 +318,9 @@ fun FotoPressScreen(
                             onToggleSubfolders = viewModel::toggleIncludeSubfolders,
                             onRemoveBatchPhoto = viewModel::removeBatchPhoto,
                             onClearSelection = viewModel::clearSelection,
+                            onPrevBatchSample = viewModel::prevBatchSample,
+                            onNextBatchSample = viewModel::nextBatchSample,
+                            onSelectBatchSample = viewModel::selectBatchSample,
                             compact = true,
                             previewHeight = compactPreviewHeight
                         )
@@ -320,15 +339,17 @@ fun FotoPressScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            SavedPresetsBar(
-                                presets = uiState.savedPresets,
-                                activePresetId = uiState.activePresetId,
-                                hasUnsavedChanges = uiState.hasUnsavedChanges,
-                                onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
-                                onSaveNamedPresetClick = { showSavePresetDialog = true },
-                                onApplyPreset = viewModel::applySavedPreset,
-                                onDeletePreset = viewModel::deleteSavedPreset
-                            )
+                            if (uiState.savedPresets.isNotEmpty() || uiState.hasUnsavedChanges) {
+                                SavedPresetsBar(
+                                    presets = uiState.savedPresets,
+                                    activePresetId = uiState.activePresetId,
+                                    hasUnsavedChanges = uiState.hasUnsavedChanges,
+                                    onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
+                                    onSaveNamedPresetClick = { showSavePresetDialog = true },
+                                    onApplyPreset = viewModel::applySavedPreset,
+                                    onDeletePreset = viewModel::deleteSavedPreset
+                                )
+                            }
 
                             StudioTabContent(
                                 uiState = uiState,
@@ -359,19 +380,24 @@ fun FotoPressScreen(
                             onToggleSubfolders = viewModel::toggleIncludeSubfolders,
                             onRemoveBatchPhoto = viewModel::removeBatchPhoto,
                             onClearSelection = viewModel::clearSelection,
+                            onPrevBatchSample = viewModel::prevBatchSample,
+                            onNextBatchSample = viewModel::nextBatchSample,
+                            onSelectBatchSample = viewModel::selectBatchSample,
                             compact = true,
                             previewHeight = 140.dp
                         )
 
-                        SavedPresetsBar(
-                            presets = uiState.savedPresets,
-                            activePresetId = uiState.activePresetId,
-                            hasUnsavedChanges = uiState.hasUnsavedChanges,
-                            onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
-                            onSaveNamedPresetClick = { showSavePresetDialog = true },
-                            onApplyPreset = viewModel::applySavedPreset,
-                            onDeletePreset = viewModel::deleteSavedPreset
-                        )
+                        if (uiState.savedPresets.isNotEmpty() || uiState.hasUnsavedChanges) {
+                            SavedPresetsBar(
+                                presets = uiState.savedPresets,
+                                activePresetId = uiState.activePresetId,
+                                hasUnsavedChanges = uiState.hasUnsavedChanges,
+                                onSaveDefaultClick = viewModel::saveCurrentDefaultSettings,
+                                onSaveNamedPresetClick = { showSavePresetDialog = true },
+                                onApplyPreset = viewModel::applySavedPreset,
+                                onDeletePreset = viewModel::deleteSavedPreset
+                            )
+                        }
 
                         FloatingStudioTabBar(
                             activeTab = uiState.activeTab,
@@ -444,52 +470,95 @@ fun FotoPressScreen(
 
 @Composable
 private fun StudioTopBar(
+    driveEmail: String?,
+    outputLabel: String,
     hasUnsavedChanges: Boolean,
     onSavePresetClick: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        tonalElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.tertiary
-                                )
-                            )
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                            RoundedCornerShape(12.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_pictsync_fg_1798748598202),
+                        contentDescription = "Ikon aplikasi PictSync",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        if (!driveEmail.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CloudDone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = "Drive",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Output: $outputLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+
+            Spacer(Modifier.width(8.dp))
 
             Surface(
                 color = if (hasUnsavedChanges) {
@@ -500,29 +569,39 @@ private fun StudioTopBar(
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(
                     1.dp,
-                    if (hasUnsavedChanges) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    if (hasUnsavedChanges) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                     else MaterialTheme.colorScheme.outlineVariant
                 ),
                 modifier = Modifier
-                    .height(34.dp)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(50))
                     .clickable(onClick = onSavePresetClick)
                     .testTag("topbar_save_settings_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    if (hasUnsavedChanges) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
                     Icon(
                         Icons.Rounded.BookmarkAdd,
                         contentDescription = "Simpan pengaturan",
                         tint = if (hasUnsavedChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Simpan",
                         style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (hasUnsavedChanges) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -553,7 +632,7 @@ private fun FloatingStudioTabBar(
                 val selected = activeTab == tab
                 val icon = when (tab) {
                     StudioTab.COMPRESS -> Icons.Rounded.Tune
-                    StudioTab.WATERMARK -> Icons.Rounded.BrandingWatermark
+                    StudioTab.WATERMARK -> Icons.AutoMirrored.Rounded.BrandingWatermark
                     StudioTab.RESULTS -> Icons.Rounded.CheckCircle
                     StudioTab.SETTINGS -> Icons.Rounded.Settings
                 }
@@ -619,7 +698,7 @@ private fun StudioTabContent(
     onPickOutputFolder: () -> Unit,
     onConnectGoogleDrive: () -> Unit,
     onOpenDriveFolderPicker: () -> Unit,
-    onExportManifest: (asCsv: Boolean) -> Unit
+    onExportManifest: (sessionId: String?, asCsv: Boolean) -> Unit
 ) {
     val detectedExifDate = uiState.activePreviewPhoto?.exifMetadata?.dateTimeOriginal
 
@@ -638,8 +717,7 @@ private fun StudioTabContent(
                 onPreserveCameraExifToggle = viewModel::togglePreserveCameraExif,
                 onCompressionExifSourceChange = viewModel::updateCompressionExifDateSource,
                 onCompressionCustomExifTimeChange = viewModel::updateCompressionCustomExifTime,
-                presetActive = uiState.presetActive,
-                onPresetActiveChange = viewModel::togglePresetActive
+                onApplyQuickProfile = viewModel::applyQuickProfile
             )
         }
         StudioTab.WATERMARK -> {
@@ -686,8 +764,11 @@ private fun StudioTabContent(
                 onConnectGoogleDrive = onConnectGoogleDrive,
                 onClearResults = viewModel::clearResults,
                 queueSummary = uiState.queueSummary,
+                sessionHistory = uiState.sessionHistory,
+                onSelectHistorySession = viewModel::selectHistorySession,
                 onRetryFailedQueue = viewModel::retryFailedQueueItems,
-                onExportManifest = onExportManifest
+                onExportManifest = { asCsv -> onExportManifest(null, asCsv) },
+                onExportHistoryManifest = { sid, asCsv -> onExportManifest(sid, asCsv) }
             )
         }
         StudioTab.SETTINGS -> {
@@ -697,20 +778,20 @@ private fun StudioTabContent(
                 customOutputFolder = uiState.customOutputFolder,
                 driveQuota = uiState.driveQuota,
                 isLoadingDriveQuota = uiState.isLoadingDriveQuota,
+                tempCacheBytes = uiState.tempCacheBytes,
+                onClearTempCache = viewModel::clearTempCache,
                 onThemeChange = viewModel::updateThemeStyle,
-                onQualityPresetChange = viewModel::updateQuality,
-                onRetryMode1280Toggle = viewModel::toggleRetryMode1280,
                 onStripGpsToggle = viewModel::toggleStripGps,
                 onAutoDeleteCacheToggle = viewModel::toggleAutoDeleteCache,
                 onWifiOnlyToggle = viewModel::toggleWifiOnlyUpload,
                 onRequestBatteryOptimization = viewModel::requestBatteryOptimizationExemption,
-                onPreserveOriginalFileNameToggle = viewModel::togglePreserveOriginalFileName,
                 onCustomFolderNameChange = viewModel::updateCustomFolderName,
                 onSaveDestinationChange = viewModel::setSaveDestination,
                 onPickOutputFolder = onPickOutputFolder,
                 onGoogleDriveAccountEmailChange = viewModel::updateGoogleDriveAccountEmail,
                 onGoogleDriveFolderNameChange = viewModel::updateGoogleDriveFolderName,
                 onConnectGoogleDriveClick = onConnectGoogleDrive,
+                onDisconnectGoogleDrive = viewModel::disconnectGoogleDrive,
                 onOpenDriveFolderPicker = onOpenDriveFolderPicker,
                 onRefreshDriveQuota = { viewModel.refreshDriveQuota() }
             )

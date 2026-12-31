@@ -2,54 +2,67 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Carbon & Electric Blue Theme Palette
-val ElectricBlue = Color(0xFF2563EB)
-val ElectricBlueBright = Color(0xFF3B82F6)
-val ElectricCyan = Color(0xFF06B6D4)
-val ElectricIndigo = Color(0xFF4F46E5)
+// 1. Midnight Cyan (Selaras dengan ikon PictSync #0D1627)
+val MidnightCyanPrimary = Color(0xFF38BDF8)
+val MidnightCyanSecondary = Color(0xFF2DD4BF)
+val MidnightCyanTertiary = Color(0xFF818CF8)
+val MidnightCyanBg = Color(0xFF09101D)
+val MidnightCyanSurface = Color(0xFF0D1627)
+val MidnightCyanSurfaceElevated = Color(0xFF152238)
+val MidnightCyanSurfaceHighest = Color(0xFF1E304D)
 
-val CarbonBackground = Color(0xFF070A0F)
-val CarbonSurface = Color(0xFF0F1520)
-val CarbonSurfaceElevated = Color(0xFF172030)
-val CarbonSurfaceHighest = Color(0xFF212C40)
-val CarbonOnSurface = Color(0xFFF1F5F9)
-val CarbonOnSurfaceVariant = Color(0xFF94A3B8)
-val CarbonOutline = Color(0xFF2E3A4E)
-val CarbonOutlineVariant = Color(0xFF1E2736)
+// 2. Matcha Jade (Nuansa studio gelap botani yang sejuk)
+val JadePrimary = Color(0xFF34D399)
+val JadeSecondary = Color(0xFF5EEAD4)
+val JadeTertiary = Color(0xFFFBBF24)
+val JadeBg = Color(0xFF07130F)
+val JadeSurface = Color(0xFF0D1E18)
+val JadeSurfaceElevated = Color(0xFF142B22)
+val JadeSurfaceHighest = Color(0xFF1D3B30)
 
-// Emerald Cyberpunk Palette
-val EmeraldPrimary = Color(0xFF10B981)
-val EmeraldSecondary = Color(0xFF34D399)
-val CyberBackground = Color(0xFF06120E)
-val CyberSurface = Color(0xFF0F221B)
-val CyberSurfaceElevated = Color(0xFF173328)
-val CyberSurfaceHighest = Color(0xFF21483A)
+// 3. Warm Terracotta (Hangat, kontras lembut ala ruang cetak)
+val TerracottaPrimary = Color(0xFFFBBF24)
+val TerracottaSecondary = Color(0xFFFB7185)
+val TerracottaTertiary = Color(0xFF38BDF8)
+val TerracottaBg = Color(0xFF160E0A)
+val TerracottaSurface = Color(0xFF211510)
+val TerracottaSurfaceElevated = Color(0xFF2D1E17)
+val TerracottaSurfaceHighest = Color(0xFF3C2920)
 
-// Sunset Amber Palette
-val AmberPrimary = Color(0xFFF59E0B)
-val AmberSecondary = Color(0xFFEF4444)
-val SunsetBackground = Color(0xFF180D07)
-val SunsetSurface = Color(0xFF24150C)
-val SunsetSurfaceElevated = Color(0xFF381F12)
-val SunsetSurfaceHighest = Color(0xFF4C2A19)
+// 4. Nordic Violet (Obsidian plum + lavender modern)
+val VioletPrimary = Color(0xFFA78BFA)
+val VioletSecondary = Color(0xFFF472B6)
+val VioletTertiary = Color(0xFF38BDF8)
+val VioletBg = Color(0xFF100C1A)
+val VioletSurface = Color(0xFF181227)
+val VioletSurfaceElevated = Color(0xFF231B38)
+val VioletSurfaceHighest = Color(0xFF30264C)
 
-// Royal Purple Palette
-val PurplePrimary = Color(0xFF8B5CF6)
-val PurpleSecondary = Color(0xFFEC4899)
-val PurpleBackground = Color(0xFF12091C)
-val PurpleSurface = Color(0xFF1C102A)
-val PurpleSurfaceElevated = Color(0xFF29193D)
-val PurpleSurfaceHighest = Color(0xFF3A2454)
+// Netral Gelap
+val DarkOnSurface = Color(0xFFF1F5F9)
+val DarkOnSurfaceVariant = Color(0xFF94A3B8)
+val DarkOutline = Color(0xFF334155)
+val DarkOutlineVariant = Color(0xFF1E293B)
 
-// Light Theme Tokens (Clean Modern Paper)
-val LightBackground = Color(0xFFF4F6F9)
+// 5. Daylight Paper (Terang bersih beraksen safir & teal)
+val LightSapphirePrimary = Color(0xFF2563EB)
+val LightTealSecondary = Color(0xFF0D9488)
+val LightIndigoTertiary = Color(0xFF6366F1)
+val LightBackground = Color(0xFFF4F6FA)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFEAEEF4)
-val LightSurfaceHighest = Color(0xFFDFE4EE)
+val LightSurfaceElevated = Color(0xFFECEFF5)
+val LightSurfaceHighest = Color(0xFFE0E6F0)
 val LightOnSurface = Color(0xFF0F172A)
-val LightOnSurfaceVariant = Color(0xFF64748B)
+val LightOnSurfaceVariant = Color(0xFF526075)
 val LightOutline = Color(0xFFCBD5E1)
 val LightOutlineVariant = Color(0xFFE2E8F0)
 
 val StudioErrorLight = Color(0xFFDC2626)
 val StudioErrorDark = Color(0xFFF87171)
+
+// Alias kompatibilitas bila direferensikan
+val ElectricBlue = LightSapphirePrimary
+val ElectricBlueBright = MidnightCyanPrimary
+val EmeraldPrimary = JadePrimary
+val AmberPrimary = TerracottaPrimary
+val PurplePrimary = VioletPrimary

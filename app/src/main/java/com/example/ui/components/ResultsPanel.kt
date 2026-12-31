@@ -17,9 +17,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
@@ -28,8 +32,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -76,6 +80,7 @@ import com.example.model.BatchProgress
 import com.example.model.CompressedResultItem
 import com.example.model.DriveFileItem
 import com.example.model.QueueSummaryState
+import com.example.model.SessionHistoryEntry
 import kotlinx.coroutines.launch
 
 @Composable
@@ -97,8 +102,11 @@ fun ResultsPanel(
     onConnectGoogleDrive: () -> Unit,
     onClearResults: () -> Unit,
     queueSummary: QueueSummaryState = QueueSummaryState(),
+    sessionHistory: List<SessionHistoryEntry> = emptyList(),
+    onSelectHistorySession: (String) -> Unit = {},
     onRetryFailedQueue: () -> Unit = {},
     onExportManifest: (asCsv: Boolean) -> Unit = {},
+    onExportHistoryManifest: (sessionId: String, asCsv: Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -107,7 +115,7 @@ fun ResultsPanel(
     val totalOriginal = results.sumOf { it.originalBytes }
     val totalCompressed = results.sumOf { it.compressedBytes }
     val savedPct = if (totalOriginal > 0) FormatUtils.calculateSavingsPercent(totalOriginal, totalCompressed) else 0
-    val rawDest = results.firstOrNull()?.savedLocationLabel ?: customFolderLabel ?: "Pictures/compress+wm+upload"
+    val rawDest = results.firstOrNull()?.savedLocationLabel ?: customFolderLabel ?: "Pictures/PictSync"
     val localFolderLabel = rawDest.removeSuffix(" + Google Drive").trim()
     val hasDriveUpload = results.any { it.driveUploaded }
     val strippedCount = results.count { it.thumbnailStripped }
@@ -326,7 +334,7 @@ fun ResultsPanel(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("copy_drive_link_button")
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -345,10 +353,10 @@ fun ResultsPanel(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("open_drive_link_button")
                         ) {
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Telusuri Drive", maxLines = 1)
                         }
@@ -387,14 +395,13 @@ fun ResultsPanel(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
-                            onClick = onDismissDriveUploadError,
-                            modifier = Modifier.size(32.dp)
+                            onClick = onDismissDriveUploadError
                         ) {
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = "Tutup peringatan",
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -409,7 +416,7 @@ fun ResultsPanel(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("retry_drive_upload_button")
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -578,10 +585,10 @@ fun ResultsPanel(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("open_output_result_button")
                     ) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Buka Hasil", maxLines = 1)
                     }
@@ -859,13 +866,112 @@ fun ResultsPanel(
                                             }
                                         ) {
                                             Icon(
-                                                Icons.Rounded.OpenInNew,
+                                                Icons.AutoMirrored.Rounded.OpenInNew,
                                                 contentDescription = "Buka ${file.name} di Google Drive",
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Riwayat Sesi (Room SQLite)
+        if (sessionHistory.isNotEmpty()) {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.testTag("session_history_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Riwayat Sesi (${sessionHistory.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Ketuk sesi untuk melihat rincian atau mengekspor manifest.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    sessionHistory.take(8).forEachIndexed { idx, entry ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                        val isSelected = entry.sessionId == queueSummary.sessionId
+                        val histSaved = if (entry.totalOriginalBytes > 0L) {
+                            FormatUtils.calculateSavingsPercent(entry.totalOriginalBytes, entry.totalCompressedBytes)
+                        } else 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectHistorySession(entry.sessionId) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = entry.sessionId,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!entry.driveFolderId.isNullOrBlank()) {
+                                        Icon(
+                                            Icons.Rounded.CloudDone,
+                                            contentDescription = "Tersinkron Drive",
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${entry.doneCount}/${entry.totalCount} selesai" +
+                                        (if (entry.failedCount > 0) " • ${entry.failedCount} gagal" else "") +
+                                        (if (entry.totalOriginalBytes > 0L) " • Hemat $histSaved%" else ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = { onExportHistoryManifest(entry.sessionId, false) }) {
+                                Icon(
+                                    Icons.Rounded.Description,
+                                    contentDescription = "Ekspor manifest.json ${entry.sessionId}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -1045,9 +1151,12 @@ fun ProcessActionChoiceDialog(
             Text("Pilih Metode Penyimpanan", style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    text = "$photoCount foto ($formatLabel) • Nama file asli (.jpg)",
+                    text = "$photoCount foto ($formatLabel) • Nama file asli dipertahankan",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

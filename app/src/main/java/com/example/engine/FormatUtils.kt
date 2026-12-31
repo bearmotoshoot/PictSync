@@ -132,7 +132,7 @@ object FormatUtils {
     }
 
     /**
-     * Keeps normalized original base filename with lowercase .jpg extension only.
+     * Keeps normalized original base filename with lowercase output extension only.
      * No date prefix, sequence number, or custom suffix is added.
      */
     fun buildOutputFileName(
@@ -141,17 +141,18 @@ object FormatUtils {
         preserveOriginalName: Boolean = true
     ): String {
         val cleanBase = normalizeOriginalBaseName(sourceName)
-        return "$cleanBase.jpg"
+        val cleanExt = extension.lowercase().trimStart('.').ifBlank { "jpg" }
+        return "$cleanBase.$cleanExt"
     }
 
     /**
-     * Builds session folder/ID in format: session_{YYYYMMDD_HHmm}
+     * Builds session folder/ID in Indonesian format: session_{dd-MM-yyyy_HHmm}
      */
     fun buildSessionId(
         epochMs: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault()
     ): String {
-        val fmt = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).apply {
+        val fmt = SimpleDateFormat("dd-MM-yyyy_HHmm", Locale.US).apply {
             this.timeZone = timeZone
         }
         return "session_${fmt.format(Date(epochMs))}"
@@ -230,7 +231,7 @@ object FormatUtils {
     }
 
     fun formatTimestampForDisplay(epochMs: Long, format: ExifDateFormat): String {
-        val locale = Locale("id", "ID")
+        val locale = Locale.forLanguageTag("id-ID")
         val sdf = SimpleDateFormat(format.pattern, locale)
         return sdf.format(Date(epochMs))
     }
@@ -262,7 +263,7 @@ object FormatUtils {
                 val parser = SimpleDateFormat(pattern, Locale.US)
                 val parsed = parser.parse(rawIso.trim())
                 if (parsed != null) {
-                    val out = SimpleDateFormat("dd MM yyyy • HH:mm", Locale("id", "ID"))
+                    val out = SimpleDateFormat("dd-MM-yyyy • HH:mm", Locale.forLanguageTag("id-ID"))
                     return out.format(parsed)
                 }
             } catch (_: Exception) {

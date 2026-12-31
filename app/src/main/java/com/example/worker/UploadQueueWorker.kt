@@ -66,12 +66,6 @@ class UploadQueueWorker(
 
         val prefs = settingsDataStore.loadPrefs()
         val compConfig = prefs.compression.copy(
-            format = OutputFormat.JPEG,
-            dimensionMode = if (prefs.compression.dimensionMode == DimensionMode.BOUNDING_BOX) {
-                DimensionMode.BOUNDING_BOX
-            } else {
-                prefs.compression.dimensionMode
-            },
             wifiOnlyUpload = wifiOnly,
             autoDeleteCacheAfterUpload = autoDeleteCache
         )
@@ -167,8 +161,10 @@ class UploadQueueWorker(
                                             fallbackModifiedMs = item.lastModifiedMs,
                                             customEpochMs = compConfig.customExifEpochMs
                                         )
-                                        val origBaseName = FormatUtils.normalizeOriginalBaseName(item.origName)
-                                        val outputName = "$origBaseName.jpg"
+                                        val outputName = FormatUtils.buildOutputFileName(
+                                            sourceName = item.origName,
+                                            extension = compConfig.format.extension
+                                        )
 
                                         // Deduplication strictly by hash12 and driveFileId (never by filename alone)
                                         val duplicate = queueRepository.findDoneDuplicate(sessionId, hash12, item.driveFileId)
@@ -392,6 +388,11 @@ class UploadQueueWorker(
             }
             Result.success()
         } finally {
+            if (isStopped) {
+                runCatching {
+                    sessionDir.listFiles()?.filter { it.isDirectory }?.forEach { it.deleteRecursively() }
+                }
+            }
             if (logoBitmap != null && !logoBitmap.isRecycled) {
                 logoBitmap.recycle()
             }

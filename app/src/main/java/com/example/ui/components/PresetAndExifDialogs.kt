@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,13 +88,14 @@ fun SavedPresetsBar(
                     MaterialTheme.colorScheme.primary.copy(alpha = if (hasUnsavedChanges) 0.7f else 0.3f)
                 ),
                 modifier = Modifier
-                    .height(38.dp)
+                    .heightIn(min = 44.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(50))
                     .clickable(onClick = onSaveNamedPresetClick)
                     .testTag("open_save_preset_dialog_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -118,13 +120,14 @@ fun SavedPresetsBar(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .height(38.dp)
+                        .heightIn(min = 44.dp)
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable(onClick = onSaveDefaultClick)
                         .testTag("quick_save_default_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -158,13 +161,14 @@ fun SavedPresetsBar(
                     if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
                 ),
                 modifier = Modifier
-                    .height(38.dp)
+                    .heightIn(min = 44.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(50))
                     .clickable { onApplyPreset(preset) }
                     .testTag("preset_chip_${preset.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -185,14 +189,15 @@ fun SavedPresetsBar(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
-                            .size(22.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(26.dp)
                             .clip(RoundedCornerShape(50))
                             .clickable { onDeletePreset(preset.id) }
                     ) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = "Hapus preset ${preset.name}",
-                            modifier = Modifier.padding(4.dp),
+                            modifier = Modifier.padding(5.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -440,13 +445,12 @@ fun GoogleDriveFolderPickerDialog(
                     ) {
                         if (navStack.isNotEmpty()) {
                             IconButton(
-                                onClick = { navStack.removeAt(navStack.lastIndex) },
-                                modifier = Modifier.size(32.dp)
+                                onClick = { navStack.removeAt(navStack.lastIndex) }
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Kembali ke folder induk",
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             Spacer(Modifier.width(4.dp))
@@ -460,13 +464,12 @@ fun GoogleDriveFolderPickerDialog(
                         )
                     }
                     IconButton(
-                        onClick = { onLoadFolders(currentParent?.id) },
-                        modifier = Modifier.size(34.dp)
+                        onClick = { onLoadFolders(currentParent?.id) }
                     ) {
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = "Muat ulang folder Drive",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -563,8 +566,8 @@ fun GoogleDriveFolderPickerDialog(
                                                 onSelectFolder(folder.id, folder.name)
                                                 onDismiss()
                                             },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(32.dp)
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text("Pilih", style = MaterialTheme.typography.labelMedium)
                                         }

@@ -112,6 +112,24 @@ class GoogleDriveUploader(private val context: Context) {
         return GoogleAuthUtil.getToken(context, account, scope)
     }
 
+    private fun refreshTokenAfter401(account: Account, expiredToken: String): String {
+        runCatching { GoogleAuthUtil.clearToken(context, expiredToken) }
+        return getAccessToken(account)
+    }
+
+    private fun <T> executeWithFreshToken(
+        account: Account,
+        callWithToken: (token: String) -> Pair<Int, T?>
+    ): Pair<Int, T?> {
+        val token1 = getAccessToken(account)
+        val (code1, data1) = callWithToken(token1)
+        if (code1 != 401) {
+            return code1 to data1
+        }
+        val token2 = refreshTokenAfter401(account, token1)
+        return callWithToken(token2)
+    }
+
     fun ensureDedicatedFolder(
         account: Account,
         folderName: String,
@@ -121,39 +139,53 @@ class GoogleDriveUploader(private val context: Context) {
             return DriveApiResult.NetworkError("Koneksi internet terputus. Tidak dapat mengecek folder Google Drive.")
         }
         return try {
-            val cleanName = folderName.trim().ifBlank { "compress+wm+upload Drive" }
-            val token = getAccessToken(account)
-            if (!preferredFolderId.isNullOrBlank()) {
-                val id = preferredFolderId.trim()
-                val req = Request.Builder()
-                    .url("https://www.googleapis.com/drive/v3/files/$id?fields=id,name,trashed,webViewLink")
-                    .addHeader("Authorization", "Bearer $token")
-                    .get()
-                    .build()
-                client.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val json = JSONObject(resp.body?.string() ?: "{}")
-                        if (!json.optBoolean("trashed", false)) {
-                            val actualName = json.optString("name").ifBlank { cleanName }
-                            val webLink = json.optString("webViewLink").takeIf { it.isNotBlank() }
-                                ?: "https://drive.google.com/drive/folders/$id"
-                            return DriveApiResult.Success(DriveFolderOption(id = id, name = actualName, webViewLink = webLink))
+            val cleanName = folderName.trim().ifBlank { "PictSync Drive" }
+            val (_, resolvedOption) = executeWithFreshToken(account) { token ->
+                if (!preferredFolderId.isNullOrBlank()) {
+                    val id = preferredFolderId.trim()
+                    val req = Request.Builder()
+                        .url("https://www.googleapis.com/drive/v3/files/$id?fields=id,name,trashed,webViewLink")
+                        .addHeader("Authorization", "Bearer $token")
+                        .get()
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.code == 401) {
+                            return@executeWithFreshToken 401 to null
+                        }
+                        if (resp.isSuccessful) {
+                            val json = JSONObject(resp.body?.string() ?: "{}")
+                            if (!json.optBoolean("trashed", false)) {
+                                val actualName = json.optString("name").ifBlank { cleanName }
+                                val webLink = json.optString("webViewLink").takeIf { it.isNotBlank() }
+                                    ?: "https://drive.google.com/drive/folders/$id"
+                                return@executeWithFreshToken 200 to DriveFolderOption(
+                                    id = id,
+                                    name = actualName,
+                                    webViewLink = webLink
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            val folderId = findOrCreateFolder(token, cleanName)
-            if (folderId.isNullOrBlank()) {
-                DriveApiResult.ApiError("Gagal menyiapkan folder \"$cleanName\" di Google Drive.")
-            } else {
-                DriveApiResult.Success(
-                    DriveFolderOption(
+                val (folderCode, folderId) = findOrCreateFolderWithCode(token, cleanName)
+                if (folderCode == 401) {
+                    return@executeWithFreshToken 401 to null
+                }
+                if (folderId.isNullOrBlank()) {
+                    folderCode to null
+                } else {
+                    200 to DriveFolderOption(
                         id = folderId,
                         name = cleanName,
                         webViewLink = "https://drive.google.com/drive/folders/$folderId"
                     )
-                )
+                }
+            }
+
+            if (resolvedOption == null) {
+                DriveApiResult.ApiError("Gagal menyiapkan folder \"$cleanName\" di Google Drive.")
+            } else {
+                DriveApiResult.Success(resolvedOption)
             }
         } catch (e: UserRecoverableAuthException) {
             DriveApiResult.AuthError("Izin akses Google Drive perlu diperbarui: ${e.localizedMessage ?: "Autentikasi ulang diperlukan"}")
@@ -171,7 +203,6 @@ class GoogleDriveUploader(private val context: Context) {
             return DriveApiResult.NetworkError("Koneksi internet terputus. Pencarian file Google Drive membutuhkan koneksi internet.")
         }
         return try {
-            val token = getAccessToken(account)
             val clauses = mutableListOf(
                 "trashed=false",
                 "mimeType!='application/vnd.google-apps.folder'"
@@ -191,43 +222,48 @@ class GoogleDriveUploader(private val context: Context) {
                 "&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)" +
                 "&orderBy=modifiedTime%20desc&pageSize=50"
 
-            val request = Request.Builder()
-                .url(url)
-                .addHeader("Authorization", "Bearer $token")
-                .get()
-                .build()
+            val (httpCode, items) = executeWithFreshToken(account) { token ->
+                val request = Request.Builder()
+                    .url(url)
+                    .addHeader("Authorization", "Bearer $token")
+                    .get()
+                    .build()
 
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val code = response.code
-                    return if (code == 401 || code == 403) {
-                        DriveApiResult.AuthError("Izin akses Google Drive ditolak ($code). Silakan hubungkan ulang akun.")
-                    } else {
-                        DriveApiResult.ApiError("Gagal mencari file Google Drive (kode $code).")
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@executeWithFreshToken response.code to null
                     }
-                }
-                val json = JSONObject(response.body?.string() ?: "{}")
-                val files = json.optJSONArray("files") ?: return DriveApiResult.Success(emptyList())
-                val items = mutableListOf<DriveFileItem>()
-                for (i in 0 until files.length()) {
-                    val obj = files.getJSONObject(i)
-                    val id = obj.optString("id")
-                    val name = obj.optString("name")
-                    if (id.isNotBlank() && name.isNotBlank()) {
-                        items.add(
-                            DriveFileItem(
-                                id = id,
-                                name = name,
-                                mimeType = obj.optString("mimeType", "image/jpeg"),
-                                sizeBytes = obj.optString("size").toLongOrNull() ?: 0L,
-                                modifiedTime = obj.optString("modifiedTime").takeIf { it.isNotBlank() },
-                                webViewLink = obj.optString("webViewLink").takeIf { it.isNotBlank() }
-                                    ?: "https://drive.google.com/file/d/$id/view"
+                    val json = JSONObject(response.body?.string() ?: "{}")
+                    val files = json.optJSONArray("files") ?: return@executeWithFreshToken 200 to emptyList()
+                    val parsed = mutableListOf<DriveFileItem>()
+                    for (i in 0 until files.length()) {
+                        val obj = files.getJSONObject(i)
+                        val id = obj.optString("id")
+                        val name = obj.optString("name")
+                        if (id.isNotBlank() && name.isNotBlank()) {
+                            parsed.add(
+                                DriveFileItem(
+                                    id = id,
+                                    name = name,
+                                    mimeType = obj.optString("mimeType", "image/jpeg"),
+                                    sizeBytes = obj.optString("size").toLongOrNull() ?: 0L,
+                                    modifiedTime = obj.optString("modifiedTime").takeIf { it.isNotBlank() },
+                                    webViewLink = obj.optString("webViewLink").takeIf { it.isNotBlank() }
+                                        ?: "https://drive.google.com/file/d/$id/view"
+                                )
                             )
-                        )
+                        }
                     }
+                    200 to parsed
                 }
+            }
+
+            if (items != null) {
                 DriveApiResult.Success(items)
+            } else if (httpCode == 401 || httpCode == 403) {
+                DriveApiResult.AuthError("Izin akses Google Drive ditolak ($httpCode). Silakan hubungkan ulang akun.")
+            } else {
+                DriveApiResult.ApiError("Gagal mencari file Google Drive (kode $httpCode).")
             }
         } catch (e: UserRecoverableAuthException) {
             DriveApiResult.AuthError("Sesi Google Drive berakhir. Silakan login ulang.")
@@ -239,27 +275,29 @@ class GoogleDriveUploader(private val context: Context) {
     fun getDriveStorageQuota(account: Account): DriveStorageQuota? {
         if (!isNetworkAvailable()) return null
         return try {
-            val token = getAccessToken(account)
-            val request = Request.Builder()
-                .url("https://www.googleapis.com/drive/v3/about?fields=storageQuota,user")
-                .addHeader("Authorization", "Bearer $token")
-                .get()
-                .build()
+            val (_, quota) = executeWithFreshToken(account) { token ->
+                val request = Request.Builder()
+                    .url("https://www.googleapis.com/drive/v3/about?fields=storageQuota,user")
+                    .addHeader("Authorization", "Bearer $token")
+                    .get()
+                    .build()
 
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val json = JSONObject(response.body?.string() ?: "{}")
-                val quota = json.optJSONObject("storageQuota") ?: return null
-                val user = json.optJSONObject("user")
-                val usage = quota.optString("usage").toLongOrNull() ?: 0L
-                val limit = quota.optString("limit").toLongOrNull()?.takeIf { it > 0L }
-                val email = user?.optString("emailAddress")?.takeIf { it.isNotBlank() } ?: account.name
-                DriveStorageQuota(
-                    usageBytes = usage,
-                    limitBytes = limit,
-                    email = email
-                )
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@executeWithFreshToken response.code to null
+                    val json = JSONObject(response.body?.string() ?: "{}")
+                    val quotaObj = json.optJSONObject("storageQuota") ?: return@executeWithFreshToken 200 to null
+                    val user = json.optJSONObject("user")
+                    val usage = quotaObj.optString("usage").toLongOrNull() ?: 0L
+                    val limit = quotaObj.optString("limit").toLongOrNull()?.takeIf { it > 0L }
+                    val email = user?.optString("emailAddress")?.takeIf { it.isNotBlank() } ?: account.name
+                    200 to DriveStorageQuota(
+                        usageBytes = usage,
+                        limitBytes = limit,
+                        email = email
+                    )
+                }
             }
+            quota
         } catch (_: Exception) {
             null
         }
@@ -268,7 +306,6 @@ class GoogleDriveUploader(private val context: Context) {
     fun listFolders(account: Account, parentFolderId: String? = null): List<DriveFolderOption> {
         if (!isNetworkAvailable()) return emptyList()
         return try {
-            val token = getAccessToken(account)
             val query = if (!parentFolderId.isNullOrBlank()) {
                 "'$parentFolderId' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
             } else {
@@ -277,29 +314,32 @@ class GoogleDriveUploader(private val context: Context) {
             val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(query, "UTF-8")}" +
                 "&fields=files(id,name,webViewLink)&orderBy=name&pageSize=100"
 
-            val request = Request.Builder()
-                .url(url)
-                .addHeader("Authorization", "Bearer $token")
-                .get()
-                .build()
+            val (_, folders) = executeWithFreshToken(account) { token ->
+                val request = Request.Builder()
+                    .url(url)
+                    .addHeader("Authorization", "Bearer $token")
+                    .get()
+                    .build()
 
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return emptyList()
-                val json = JSONObject(response.body?.string() ?: "{}")
-                val files = json.optJSONArray("files") ?: return emptyList()
-                val result = mutableListOf<DriveFolderOption>()
-                for (i in 0 until files.length()) {
-                    val obj = files.getJSONObject(i)
-                    val id = obj.optString("id")
-                    val name = obj.optString("name")
-                    val webViewLink = obj.optString("webViewLink").takeIf { it.isNotBlank() }
-                        ?: "https://drive.google.com/drive/folders/$id"
-                    if (id.isNotBlank() && name.isNotBlank()) {
-                        result.add(DriveFolderOption(id = id, name = name, webViewLink = webLinkOrDefault(id, webViewLink)))
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@executeWithFreshToken response.code to null
+                    val json = JSONObject(response.body?.string() ?: "{}")
+                    val files = json.optJSONArray("files") ?: return@executeWithFreshToken 200 to emptyList()
+                    val result = mutableListOf<DriveFolderOption>()
+                    for (i in 0 until files.length()) {
+                        val obj = files.getJSONObject(i)
+                        val id = obj.optString("id")
+                        val name = obj.optString("name")
+                        val webViewLink = obj.optString("webViewLink").takeIf { it.isNotBlank() }
+                            ?: "https://drive.google.com/drive/folders/$id"
+                        if (id.isNotBlank() && name.isNotBlank()) {
+                            result.add(DriveFolderOption(id = id, name = name, webViewLink = webLinkOrDefault(id, webViewLink)))
+                        }
                     }
+                    200 to result
                 }
-                result
             }
+            folders ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -316,8 +356,7 @@ class GoogleDriveUploader(private val context: Context) {
     ): DriveFolderOption? {
         if (!isNetworkAvailable()) return null
         return try {
-            val cleanName = folderName.trim().ifBlank { "compress+wm+upload Drive" }
-            val token = getAccessToken(account)
+            val cleanName = folderName.trim().ifBlank { "PictSync Drive" }
             val createJson = JSONObject().apply {
                 put("name", cleanName)
                 put("mimeType", "application/vnd.google-apps.folder")
@@ -326,22 +365,25 @@ class GoogleDriveUploader(private val context: Context) {
                 }
             }.toString()
 
-            val createReq = Request.Builder()
-                .url("https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink")
-                .addHeader("Authorization", "Bearer $token")
-                .addHeader("Content-Type", "application/json")
-                .post(createJson.toRequestBody("application/json; charset=UTF-8".toMediaType()))
-                .build()
+            val (_, created) = executeWithFreshToken(account) { token ->
+                val createReq = Request.Builder()
+                    .url("https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink")
+                    .addHeader("Authorization", "Bearer $token")
+                    .addHeader("Content-Type", "application/json")
+                    .post(createJson.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+                    .build()
 
-            client.newCall(createReq).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val json = JSONObject(response.body?.string() ?: "{}")
-                val id = json.optString("id").takeIf { it.isNotBlank() } ?: return null
-                val name = json.optString("name", cleanName)
-                val webLink = json.optString("webViewLink").takeIf { it.isNotBlank() }
-                    ?: "https://drive.google.com/drive/folders/$id"
-                DriveFolderOption(id = id, name = name, webViewLink = webLink)
+                client.newCall(createReq).execute().use { response ->
+                    if (!response.isSuccessful) return@executeWithFreshToken response.code to null
+                    val json = JSONObject(response.body?.string() ?: "{}")
+                    val id = json.optString("id").takeIf { it.isNotBlank() } ?: return@executeWithFreshToken 200 to null
+                    val name = json.optString("name", cleanName)
+                    val webLink = json.optString("webViewLink").takeIf { it.isNotBlank() }
+                        ?: "https://drive.google.com/drive/folders/$id"
+                    200 to DriveFolderOption(id = id, name = name, webViewLink = webLink)
+                }
             }
+            created
         } catch (_: Exception) {
             null
         }
@@ -397,56 +439,63 @@ class GoogleDriveUploader(private val context: Context) {
         if (!isNetworkAvailable()) {
             throw IOException("Koneksi internet terputus. Periksa jaringan Anda lalu coba lagi.")
         }
-        val token = getAccessToken(account)
-        val folderId = if (!targetFolderId.isNullOrBlank()) {
-            targetFolderId.trim()
-        } else {
-            findOrCreateFolder(token, targetFolderName)
-        }
-
-        val metadataJson = JSONObject().apply {
-            put("name", fileName)
-            if (!description.isNullOrBlank()) {
-                put("description", description.trim())
+        var token = getAccessToken(account)
+        for (authAttempt in 0..1) {
+            val folderId = if (!targetFolderId.isNullOrBlank()) {
+                targetFolderId.trim()
+            } else {
+                findOrCreateFolder(token, targetFolderName)
             }
-            if (folderId != null) {
-                put("parents", org.json.JSONArray().put(folderId))
-            }
-        }.toString()
 
-        val requestBody = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart(
-                "metadata",
-                null,
-                metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaType())
-            )
-            .addFormDataPart(
-                "file",
-                fileName,
-                bytes.toRequestBody(mimeType.toMediaType())
-            )
-            .build()
+            val metadataJson = JSONObject().apply {
+                put("name", fileName)
+                if (!description.isNullOrBlank()) {
+                    put("description", description.trim())
+                }
+                if (folderId != null) {
+                    put("parents", org.json.JSONArray().put(folderId))
+                }
+            }.toString()
 
-        val request = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
-            .addHeader("Authorization", "Bearer $token")
-            .post(requestBody)
-            .build()
-
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val errBody = response.body?.string() ?: "Unknown error"
-                val retryable = isRetryableHttpCode(response.code)
-                throw DriveUploadException(
-                    httpCode = response.code,
-                    isRetryable = retryable,
-                    message = "Gagal mengunggah ke Google Drive (${response.code}): ${errBody.take(180)}"
+            val requestBody = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart(
+                    "metadata",
+                    null,
+                    metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaType())
                 )
+                .addFormDataPart(
+                    "file",
+                    fileName,
+                    bytes.toRequestBody(mimeType.toMediaType())
+                )
+                .build()
+
+            val request = Request.Builder()
+                .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
+                .addHeader("Authorization", "Bearer $token")
+                .post(requestBody)
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (response.code == 401 && authAttempt == 0) {
+                    token = refreshTokenAfter401(account, token)
+                    return@use
+                }
+                if (!response.isSuccessful) {
+                    val errBody = response.body?.string() ?: "Unknown error"
+                    val retryable = isRetryableHttpCode(response.code)
+                    throw DriveUploadException(
+                        httpCode = response.code,
+                        isRetryable = retryable,
+                        message = "Gagal mengunggah ke Google Drive (${response.code}): ${errBody.take(180)}"
+                    )
+                }
+                val respJson = JSONObject(response.body?.string() ?: "{}")
+                return respJson.optString("id", "uploaded_file_id")
             }
-            val respJson = JSONObject(response.body?.string() ?: "{}")
-            return respJson.optString("id", "uploaded_file_id")
         }
+        throw DriveUploadException(401, false, "Sesi Google Drive berakhir. Silakan hubungkan ulang akun.")
     }
 
     /**
@@ -503,9 +552,12 @@ class GoogleDriveUploader(private val context: Context) {
         throw lastError ?: IOException("Upload gagal setelah $totalAttempts percobaan.")
     }
 
-    private fun findOrCreateFolder(token: String, folderName: String): String? {
+    private fun findOrCreateFolder(token: String, folderName: String): String? =
+        findOrCreateFolderWithCode(token, folderName).second
+
+    private fun findOrCreateFolderWithCode(token: String, folderName: String): Pair<Int, String?> {
         try {
-            val cleanName = folderName.trim().ifBlank { "compress+wm+upload Drive" }
+            val cleanName = folderName.trim().ifBlank { "PictSync Drive" }
             val encodedName = cleanName.replace("'", "\\'")
             val query = "name='$encodedName' and mimeType='application/vnd.google-apps.folder' and trashed=false"
             val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(query, "UTF-8")}"
@@ -517,11 +569,12 @@ class GoogleDriveUploader(private val context: Context) {
                 .build()
 
             client.newCall(request).execute().use { response ->
+                if (response.code == 401) return 401 to null
                 if (response.isSuccessful) {
                     val json = JSONObject(response.body?.string() ?: "{}")
                     val files = json.optJSONArray("files")
                     if (files != null && files.length() > 0) {
-                        return files.getJSONObject(0).optString("id")
+                        return 200 to files.getJSONObject(0).optString("id")
                     }
                 }
             }
@@ -540,14 +593,16 @@ class GoogleDriveUploader(private val context: Context) {
                 .build()
 
             client.newCall(createReq).execute().use { response ->
+                if (response.code == 401) return 401 to null
                 if (response.isSuccessful) {
                     val json = JSONObject(response.body?.string() ?: "{}")
-                    return json.optString("id").takeIf { it.isNotBlank() }
+                    return 200 to json.optString("id").takeIf { it.isNotBlank() }
                 }
+                return response.code to null
             }
         } catch (_: Exception) {
         }
-        return null
+        return 500 to null
     }
 
     private fun classifyException(e: Exception, fallback: String): DriveApiResult<Nothing> {

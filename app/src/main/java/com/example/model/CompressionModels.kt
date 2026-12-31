@@ -15,11 +15,11 @@ enum class CompressionPreset(val label: String, val maxWidth: Int, val maxHeight
 }
 
 enum class AppThemeChoice(val label: String) {
-    CARBON_BLUE("Carbon & Electric Blue"),
-    EMERALD_CYBERPUNK("Emerald Cyberpunk"),
-    SUNSET_AMBER("Sunset Amber"),
-    ROYAL_PURPLE("Royal Purple"),
-    MINIMAL_LIGHT("Minimal Light")
+    CARBON_BLUE("Midnight Cyan"),
+    EMERALD_CYBERPUNK("Matcha Jade"),
+    SUNSET_AMBER("Warm Terracotta"),
+    ROYAL_PURPLE("Nordic Violet"),
+    MINIMAL_LIGHT("Daylight Paper")
 }
 
 enum class StudioTab(val label: String) {
@@ -114,10 +114,10 @@ data class CompressionConfig(
     val preserveOriginalFileName: Boolean = true,
     val exifDateSource: ExifDateSource = ExifDateSource.CAMERA_ORIGINAL,
     val customExifEpochMs: Long = System.currentTimeMillis(),
-    val customFolderName: String = "compress+wm+upload",
+    val customFolderName: String = "PictSync",
     val uploadToGoogleDrive: Boolean = false,
     val googleDriveFolderId: String? = null,
-    val googleDriveFolderName: String = "compress+wm+upload Drive",
+    val googleDriveFolderName: String = "PictSync Drive",
     val googleDriveAccountEmail: String? = null,
     val themeStyle: AppThemeChoice = AppThemeChoice.CARBON_BLUE
 )
@@ -161,6 +161,17 @@ data class QueueSummaryState(
         get() = compressingCount + readyCount + uploadingCount
 }
 
+data class SessionHistoryEntry(
+    val sessionId: String,
+    val totalCount: Int,
+    val doneCount: Int,
+    val failedCount: Int,
+    val totalOriginalBytes: Long,
+    val totalCompressedBytes: Long,
+    val lastUpdatedMs: Long,
+    val driveFolderId: String? = null
+)
+
 data class DriveFolderOption(
     val id: String,
     val name: String,
@@ -185,7 +196,7 @@ data class DriveFileItem(
 data class WatermarkConfig(
     val enabled: Boolean = false,
     val type: WatermarkType = WatermarkType.TEXT,
-    val text: String = "© Compress Foto & WM",
+    val text: String = "© PictSync",
     val textColorArgb: Int = 0xFFFFFFFF.toInt(),
     val textBold: Boolean = true,
     val textShadow: Boolean = true,

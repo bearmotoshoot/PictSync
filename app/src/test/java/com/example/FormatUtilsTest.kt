@@ -168,7 +168,7 @@ class FormatUtilsTest {
     @Test
     fun `formatIsoDateForDisplay formats RFC3339 timestamps`() {
         val formatted = FormatUtils.formatIsoDateForDisplay("2026-12-09T14:25:00Z")
-        assertEquals("09 12 2026 • 14:25", formatted)
+        assertEquals("09-12-2026 • 14:25", formatted)
         assertEquals("-", FormatUtils.formatIsoDateForDisplay(null))
     }
 

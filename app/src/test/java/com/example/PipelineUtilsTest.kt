@@ -78,7 +78,7 @@ class PipelineUtilsTest {
         val utc = TimeZone.getTimeZone("UTC")
         // 2026-01-15 10:20:30 UTC
         val epochMs = 1768472430000L
-        assertEquals("session_20260115_1020", FormatUtils.buildSessionId(epochMs, utc))
+        assertEquals("session_15-01-2026_1020", FormatUtils.buildSessionId(epochMs, utc))
     }
 
     @Test
