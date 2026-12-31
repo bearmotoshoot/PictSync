@@ -186,20 +186,22 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             var wasRunning = false
-            WorkManager.getInstance(getApplication())
-                .getWorkInfosForUniqueWorkFlow(UploadQueueWorker.UNIQUE_WORK_NAME)
-                .collect { infos ->
-                    val running = infos.any {
-                        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+            runCatching {
+                WorkManager.getInstance(getApplication())
+                    .getWorkInfosForUniqueWorkFlow(UploadQueueWorker.UNIQUE_WORK_NAME)
+                    .collect { infos ->
+                        val running = infos.any {
+                            it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+                        }
+                        _uiState.update { state ->
+                            state.copy(queueSummary = state.queueSummary.copy(isWorkerRunning = running))
+                        }
+                        if (wasRunning && !running) {
+                            refreshTempCacheSize()
+                        }
+                        wasRunning = running
                     }
-                    _uiState.update { state ->
-                        state.copy(queueSummary = state.queueSummary.copy(isWorkerRunning = running))
-                    }
-                    if (wasRunning && !running) {
-                        refreshTempCacheSize()
-                    }
-                    wasRunning = running
-                }
+            }
         }
     }
 

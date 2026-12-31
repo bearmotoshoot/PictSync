@@ -48,8 +48,12 @@ class FotoPressUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Target ≤ 150 KB").assertIsDisplayed()
 
+        // Verify longest edge controls on Compression tab
+        composeRule.onNodeWithTag("longest_edge_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("longest_edge_input").performScrollTo().assertIsDisplayed()
+
         // Switch to Watermark tab, enable watermark, verify slider position controls & center snap
-        composeRule.onNodeWithTag("tab_watermark").performClick()
+        composeRule.onNodeWithTag("tab_watermark").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("watermark_enabled_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -62,11 +66,11 @@ class FotoPressUiTest {
         // Verify date format selector chips were removed from Watermark
         assertTrue(composeRule.onAllNodesWithTag("wm_exif_format_classic_slash").fetchSemanticsNodes().isEmpty())
 
-        // Switch to Settings tab, verify theme chips, preserve name toggle, and conditional gallery folder field
-        composeRule.onNodeWithTag("tab_settings").performClick()
+        // Switch to Settings tab, verify theme chips, preserve name badge, and conditional gallery folder field
+        composeRule.onNodeWithTag("tab_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("theme_chip_emerald_cyberpunk").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("preserve_original_name_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("preserve_original_name_badge").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("custom_folder_name_input").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("save_dest_custom_folder").performScrollTo().performClick()
         composeRule.waitForIdle()

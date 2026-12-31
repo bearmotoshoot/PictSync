@@ -144,42 +144,44 @@ fun CompressionControlsPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val isBox85 = !config.targetSizeEnabled &&
-                            config.dimensionMode == DimensionMode.BOUNDING_BOX &&
+                        val isFhd85 = !config.targetSizeEnabled &&
+                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
+                            config.maxWidthPx == 1920 &&
                             config.quality == 85 &&
                             config.format == OutputFormat.JPEG
                         FilterChip(
-                            selected = isBox85,
+                            selected = isFhd85,
                             onClick = {
-                                onApplyQuickProfile(85, false, config.targetSizeKb, DimensionMode.BOUNDING_BOX, 1152, 768, OutputFormat.JPEG)
+                                onApplyQuickProfile(85, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1920, 1920, OutputFormat.JPEG)
                             },
-                            label = { Text("Box 1152px • 85%", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("quick_profile_box_85")
+                            label = { Text("Full HD 1920px • 85%", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("quick_profile_fhd_85")
                         )
 
                         val isWeb200 = config.targetSizeEnabled &&
                             config.targetSizeKb == 200 &&
-                            config.dimensionMode == DimensionMode.BOUNDING_BOX
+                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
+                            config.maxWidthPx == 1280
                         FilterChip(
                             selected = isWeb200,
                             onClick = {
-                                onApplyQuickProfile(85, true, 200, DimensionMode.BOUNDING_BOX, 1152, 768, OutputFormat.JPEG)
+                                onApplyQuickProfile(85, true, 200, DimensionMode.MAX_BOUNDS, 1280, 1280, OutputFormat.JPEG)
                             },
                             label = { Text("Hemat Web ≤ 200 KB", style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.testTag("quick_profile_web_200kb")
                         )
 
-                        val isHd90 = !config.targetSizeEnabled &&
+                        val isSosmed90 = !config.targetSizeEnabled &&
                             config.dimensionMode == DimensionMode.MAX_BOUNDS &&
-                            config.maxWidthPx == 1920 &&
+                            config.maxWidthPx == 1080 &&
                             config.quality == 90
                         FilterChip(
-                            selected = isHd90,
+                            selected = isSosmed90,
                             onClick = {
-                                onApplyQuickProfile(90, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1920, 1920, OutputFormat.JPEG)
+                                onApplyQuickProfile(90, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1080, 1080, OutputFormat.JPEG)
                             },
-                            label = { Text("HD Tajam 1920px • 90%", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("quick_profile_hd_90")
+                            label = { Text("Sosmed 1080px • 90%", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("quick_profile_sosmed_90")
                         )
                     }
                 }
@@ -340,14 +342,19 @@ fun CompressionControlsPanel(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                    val activeDimensionModes = listOf(
+                        DimensionMode.MAX_BOUNDS,
+                        DimensionMode.PERCENTAGE,
+                        DimensionMode.ORIGINAL
+                    )
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        DimensionMode.entries.forEachIndexed { index, mode ->
+                        activeDimensionModes.forEachIndexed { index, mode ->
                             SegmentedButton(
                                 selected = config.dimensionMode == mode,
                                 onClick = { onDimensionModeChange(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
-                                    count = DimensionMode.entries.size
+                                    count = activeDimensionModes.size
                                 ),
                                 modifier = Modifier.testTag("dim_mode_${mode.name.lowercase()}")
                             ) {
@@ -376,36 +383,150 @@ fun CompressionControlsPanel(
                     }
 
                     AnimatedVisibility(visible = config.dimensionMode == DimensionMode.MAX_BOUNDS) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            var wText by remember(config.maxWidthPx) { mutableStateOf(config.maxWidthPx.toString()) }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Title + Live Value Pill
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Batas Sisi Terpanjang",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Kunci dimensi maksimum orientasi foto",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${config.maxWidthPx} px",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            // Preset chips for popular longest edge resolutions
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val edgePresets = listOf(
+                                    1080 to "1080p Sosmed",
+                                    1280 to "1280p Standar",
+                                    1600 to "1600p Blog",
+                                    1920 to "1920p Full HD",
+                                    2048 to "2K Web",
+                                    2560 to "2.5K QHD",
+                                    3840 to "4K UHD"
+                                )
+                                edgePresets.forEach { (px, label) ->
+                                    FilterChip(
+                                        selected = config.maxWidthPx == px && config.maxHeightPx == px,
+                                        onClick = { onMaxDimensionsChange(px, px) },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.testTag("edge_preset_$px")
+                                    )
+                                }
+                            }
+
+                            // Slider (480px to 3840px)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Slider(
+                                    value = config.maxWidthPx.toFloat().coerceIn(480f, 3840f),
+                                    onValueChange = { raw ->
+                                        val rounded = (raw / 20f).roundToInt() * 20
+                                        onMaxDimensionsChange(rounded, rounded)
+                                    },
+                                    valueRange = 480f..3840f,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("longest_edge_slider")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "480 px",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "1920 px (FHD)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "3840 px (4K)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            // Manual exact number input
+                            var edgeText by remember(config.maxWidthPx) {
+                                mutableStateOf(config.maxWidthPx.toString())
+                            }
                             OutlinedTextField(
-                                value = wText,
+                                value = edgeText,
                                 onValueChange = { raw ->
                                     val digits = raw.filter { it.isDigit() }.take(5)
-                                    wText = digits
-                                    digits.toIntOrNull()?.let { onMaxDimensionsChange(it, config.maxHeightPx) }
+                                    edgeText = digits
+                                    digits.toIntOrNull()?.let { parsed ->
+                                        if (parsed >= 100) onMaxDimensionsChange(parsed, parsed)
+                                    }
                                 },
-                                label = { Text("Lebar Maks (px)") },
+                                label = { Text("Atur Angka Tepat (px)") },
+                                suffix = { Text("px") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f).testTag("max_width_input")
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("longest_edge_input")
                             )
 
-                            var hText by remember(config.maxHeightPx) { mutableStateOf(config.maxHeightPx.toString()) }
-                            OutlinedTextField(
-                                value = hText,
-                                onValueChange = { raw ->
-                                    val digits = raw.filter { it.isDigit() }.take(5)
-                                    hText = digits
-                                    digits.toIntOrNull()?.let { onMaxDimensionsChange(config.maxWidthPx, it) }
-                                },
-                                label = { Text("Tinggi Maks (px)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f).testTag("max_height_input")
-                            )
+                            // Smart explanation badge explaining auto-orientation lock
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Info,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Terkunci ke orientasi terpanjang: Foto landscape menjadi (${config.maxWidthPx} × ...) atau portrait (... × ${config.maxWidthPx}) tanpa distorsi rasio.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
 

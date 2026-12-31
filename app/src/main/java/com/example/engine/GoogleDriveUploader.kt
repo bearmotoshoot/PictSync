@@ -309,7 +309,7 @@ class GoogleDriveUploader(private val context: Context) {
             val query = if (!parentFolderId.isNullOrBlank()) {
                 "'$parentFolderId' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
             } else {
-                "mimeType='application/vnd.google-apps.folder' and trashed=false"
+                "'root' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
             }
             val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(query, "UTF-8")}" +
                 "&fields=files(id,name,webViewLink)&orderBy=name&pageSize=100"
@@ -339,7 +339,33 @@ class GoogleDriveUploader(private val context: Context) {
                     200 to result
                 }
             }
-            folders ?: emptyList()
+            if (folders.isNullOrEmpty() && parentFolderId.isNullOrBlank()) {
+                // Fallback for restricted scope (e.g. drive.file) where app-accessible folders may not have 'root' in parents
+                val fallbackQuery = "mimeType='application/vnd.google-apps.folder' and trashed=false"
+                val fallbackUrl = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(fallbackQuery, "UTF-8")}&fields=files(id,name,webViewLink)&orderBy=name&pageSize=100"
+                val (_, fallbackFolders) = executeWithFreshToken(account) { token ->
+                    val request = Request.Builder().url(fallbackUrl).addHeader("Authorization", "Bearer $token").get().build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@executeWithFreshToken response.code to null
+                        val json = JSONObject(response.body?.string() ?: "{}")
+                        val files = json.optJSONArray("files") ?: return@executeWithFreshToken 200 to emptyList()
+                        val result = mutableListOf<DriveFolderOption>()
+                        for (i in 0 until files.length()) {
+                            val obj = files.getJSONObject(i)
+                            val id = obj.optString("id")
+                            val name = obj.optString("name")
+                            val webViewLink = obj.optString("webViewLink").takeIf { it.isNotBlank() } ?: "https://drive.google.com/drive/folders/$id"
+                            if (id.isNotBlank() && name.isNotBlank()) {
+                                result.add(DriveFolderOption(id = id, name = name, webViewLink = webLinkOrDefault(id, webViewLink)))
+                            }
+                        }
+                        200 to result
+                    }
+                }
+                fallbackFolders ?: emptyList()
+            } else {
+                folders ?: emptyList()
+            }
         } catch (_: Exception) {
             emptyList()
         }

@@ -410,12 +410,25 @@ fun GoogleDriveFolderPickerDialog(
 
     val navStack = remember { mutableStateListOf<DriveFolderOption>() }
     val currentParent = navStack.lastOrNull()
+    var searchQuery by remember { mutableStateOf("") }
+    var showCreateSection by remember { mutableStateOf(false) }
+    var showLinkInputSection by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var linkOrIdInput by remember { mutableStateOf("") }
 
     LaunchedEffect(visible, currentParent?.id) {
         if (visible) {
+            searchQuery = ""
             onLoadFolders(currentParent?.id)
+        }
+    }
+
+    val filteredFolders = remember(folders, searchQuery) {
+        if (searchQuery.isBlank()) {
+            folders.sortedBy { it.name.lowercase() }
+        } else {
+            folders.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
+                .sortedBy { it.name.lowercase() }
         }
     }
 
@@ -425,89 +438,126 @@ fun GoogleDriveFolderPickerDialog(
             Icon(
                 Icons.Rounded.Folder,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
             )
         },
         title = {
-            Text("Pilih Lokasi Folder Drive", style = MaterialTheme.typography.titleLarge)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("Folder Google Drive", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Pilih folder tujuan seperti di Google Drive",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Navigation breadcrumb + refresh
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Real-time folder search bar
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Cari folder di sini...") },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drive_picker_search_input")
+                )
+
+                // Breadcrumb path & refresh button
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (navStack.isNotEmpty()) {
-                            IconButton(
-                                onClick = { navStack.removeAt(navStack.lastIndex) }
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Kembali ke folder induk",
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (navStack.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { navStack.removeAt(navStack.lastIndex) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Kembali ke folder induk",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                             }
-                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = currentParent?.name ?: "My Drive (Utama)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            text = currentParent?.name ?: "My Drive (Folder Aplikasi)",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = { onLoadFolders(currentParent?.id) }
-                    ) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "Muat ulang folder Drive",
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = { onLoadFolders(currentParent?.id) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Muat ulang folder Drive",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
-                // Current folder quick select when inside a subfolder
-                if (currentParent != null) {
-                    OutlinedButton(
-                        onClick = {
-                            onSelectFolder(currentParent.id, currentParent.name)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(40.dp)
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Gunakan Folder \"${currentParent.name}\"", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-
-                // Folder list
+                // Folder List
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 210.dp)
+                        .heightIn(min = 140.dp, max = 220.dp)
                 ) {
                     if (isLoading) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(130.dp),
+                                .height(140.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp))
                         }
-                    } else if (folders.isEmpty()) {
+                    } else if (filteredFolders.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -515,7 +565,11 @@ fun GoogleDriveFolderPickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Belum ada folder di lokasi ini. Buat folder baru atau tempel link folder di bawah.",
+                                text = if (searchQuery.isNotBlank()) {
+                                    "Tidak ditemukan folder dengan nama \"$searchQuery\"."
+                                } else {
+                                    "Tidak ada subfolder di lokasi ini. Gunakan tombol di bawah untuk memilih lokasi ini."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -525,7 +579,7 @@ fun GoogleDriveFolderPickerDialog(
                             contentPadding = PaddingValues(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(folders, key = { it.id }) { folder ->
+                            items(filteredFolders, key = { it.id }) { folder ->
                                 val isSelected = currentFolderId == folder.id ||
                                     (currentFolderId == null && currentFolderName == folder.name)
                                 Surface(
@@ -551,25 +605,31 @@ fun GoogleDriveFolderPickerDialog(
                                             Icons.Rounded.Folder,
                                             contentDescription = null,
                                             tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(22.dp)
                                         )
-                                        Text(
-                                            text = folder.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = folder.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "Ketuk baris untuk buka subfolder",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                            )
+                                        }
                                         TextButton(
                                             onClick = {
                                                 onSelectFolder(folder.id, folder.name)
                                                 onDismiss()
                                             },
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.heightIn(min = 48.dp)
+                                            modifier = Modifier.heightIn(min = 44.dp)
                                         ) {
-                                            Text("Pilih", style = MaterialTheme.typography.labelMedium)
+                                            Text("Pilih", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -578,68 +638,101 @@ fun GoogleDriveFolderPickerDialog(
                     }
                 }
 
-                HorizontalDivider()
+                // Current location primary selector
+                val targetLocName = currentParent?.name ?: "My Drive (Utama)"
+                Button(
+                    onClick = {
+                        onSelectFolder(currentParent?.id, targetLocName)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .testTag("use_current_drive_location_button")
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Gunakan Lokasi Ini: $targetLocName", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
 
-                // Create new folder row
+                // Expandable: Buat Folder Baru
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it.take(40) },
-                        label = { Text("Buat Folder Baru") },
-                        placeholder = { Text("Nama folder baru") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            if (newFolderName.isNotBlank()) {
-                                onCreateFolder(newFolderName.trim(), currentParent?.id)
-                                newFolderName = ""
-                            }
-                        },
-                        enabled = newFolderName.isNotBlank() && !isLoading,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.height(50.dp)
-                    ) {
-                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Buat folder Drive", modifier = Modifier.size(18.dp))
+                    TextButton(onClick = { showCreateSection = !showCreateSection }) {
+                        Text(if (showCreateSection) "− Tutup Buat Folder" else "+ Buat Folder Baru di Sini")
+                    }
+                    TextButton(onClick = { showLinkInputSection = !showLinkInputSection }) {
+                        Text(if (showLinkInputSection) "− Tutup Link" else "Tempel Link/ID")
                     }
                 }
 
-                // Paste Drive folder URL / ID fallback
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = linkOrIdInput,
-                        onValueChange = { linkOrIdInput = it },
-                        label = { Text("Atau Link / ID Folder Drive") },
-                        placeholder = { Text("https://drive.google.com/drive/folders/...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            if (linkOrIdInput.isNotBlank()) {
-                                onApplyFolderInput(linkOrIdInput)
-                                linkOrIdInput = ""
-                                onDismiss()
-                            }
-                        },
-                        enabled = linkOrIdInput.isNotBlank(),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.height(50.dp)
+                if (showCreateSection) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Pakai")
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it.take(40) },
+                            label = { Text("Nama Folder Baru") },
+                            placeholder = { Text("PictSync...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (newFolderName.isNotBlank()) {
+                                    onCreateFolder(newFolderName.trim(), currentParent?.id)
+                                    newFolderName = ""
+                                    showCreateSection = false
+                                }
+                            },
+                            enabled = newFolderName.isNotBlank() && !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.height(50.dp)
+                        ) {
+                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Buat folder Drive", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                if (showLinkInputSection) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = linkOrIdInput,
+                            onValueChange = { linkOrIdInput = it },
+                            label = { Text("Link / ID Folder Drive") },
+                            placeholder = { Text("https://drive.google.com/drive/folders/...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (linkOrIdInput.isNotBlank()) {
+                                    onApplyFolderInput(linkOrIdInput)
+                                    linkOrIdInput = ""
+                                    onDismiss()
+                                }
+                            },
+                            enabled = linkOrIdInput.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.height(50.dp)
+                        ) {
+                            Text("Pakai")
+                        }
                     }
                 }
             }

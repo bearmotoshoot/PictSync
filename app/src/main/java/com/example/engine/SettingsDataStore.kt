@@ -95,9 +95,9 @@ class SettingsDataStore(private val context: Context) {
         return context.studioDataStore.data.map { prefs ->
             val now = System.currentTimeMillis()
             val format = enumOrDefault(prefs[Keys.FORMAT], OutputFormat.JPEG)
-            val dimMode = enumOrDefault(prefs[Keys.DIMENSION_MODE], DimensionMode.BOUNDING_BOX)
+            val dimMode = enumOrDefault(prefs[Keys.DIMENSION_MODE], DimensionMode.MAX_BOUNDS)
             val compExifSource = enumOrDefault(prefs[Keys.COMP_EXIF_DATE_SOURCE], ExifDateSource.CAMERA_ORIGINAL)
-            val themeStyle = enumOrDefault(prefs[Keys.THEME_STYLE], AppThemeChoice.CARBON_BLUE)
+            val themeStyle = enumOrDefault(prefs[Keys.THEME_STYLE], AppThemeChoice.MINIMAL_LIGHT)
 
             val wmType = enumOrDefault(prefs[Keys.WM_TYPE], WatermarkType.TEXT)
             val wmPos = enumOrDefault(prefs[Keys.WM_POSITION], WatermarkPosition.BOTTOM_RIGHT)
@@ -109,8 +109,8 @@ class SettingsDataStore(private val context: Context) {
                 format = format,
                 dimensionMode = dimMode,
                 scalePercent = prefs[Keys.SCALE_PERCENT] ?: 75,
-                maxWidthPx = prefs[Keys.MAX_WIDTH] ?: 1152,
-                maxHeightPx = prefs[Keys.MAX_HEIGHT] ?: 768,
+                maxWidthPx = prefs[Keys.MAX_WIDTH] ?: 1920,
+                maxHeightPx = prefs[Keys.MAX_HEIGHT] ?: 1920,
                 retryMode1280 = prefs[Keys.RETRY_MODE_1280] ?: false,
                 targetSizeEnabled = prefs[Keys.TARGET_KB_ENABLED] ?: false,
                 targetSizeKb = prefs[Keys.TARGET_KB] ?: 200,

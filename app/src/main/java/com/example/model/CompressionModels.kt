@@ -15,11 +15,11 @@ enum class CompressionPreset(val label: String, val maxWidth: Int, val maxHeight
 }
 
 enum class AppThemeChoice(val label: String) {
+    MINIMAL_LIGHT("Daylight Paper"),
+    SUNSET_AMBER("Warm Linen"),
+    EMERALD_CYBERPUNK("Sage Pastel"),
     CARBON_BLUE("Midnight Cyan"),
-    EMERALD_CYBERPUNK("Matcha Jade"),
-    SUNSET_AMBER("Warm Terracotta"),
-    ROYAL_PURPLE("Nordic Violet"),
-    MINIMAL_LIGHT("Daylight Paper")
+    ROYAL_PURPLE("Obsidian Slate")
 }
 
 enum class StudioTab(val label: String) {
@@ -36,10 +36,10 @@ enum class OutputFormat(val label: String, val extension: String, val mimeType: 
 }
 
 enum class DimensionMode(val label: String) {
-    BOUNDING_BOX("Box 1152×768"),
-    ORIGINAL("Asli"),
+    MAX_BOUNDS("Sisi Terpanjang"),
     PERCENTAGE("Skala %"),
-    MAX_BOUNDS("Maks")
+    ORIGINAL("Ukuran Asli"),
+    BOUNDING_BOX("Box Standar")
 }
 
 enum class ExifDateSource(val label: String) {
@@ -99,10 +99,10 @@ data class ExifMetadata(
 data class CompressionConfig(
     val quality: Int = 85,
     val format: OutputFormat = OutputFormat.JPEG,
-    val dimensionMode: DimensionMode = DimensionMode.BOUNDING_BOX,
+    val dimensionMode: DimensionMode = DimensionMode.MAX_BOUNDS,
     val scalePercent: Int = 75,
-    val maxWidthPx: Int = 1152,
-    val maxHeightPx: Int = 768,
+    val maxWidthPx: Int = 1920,
+    val maxHeightPx: Int = 1920,
     val retryMode1280: Boolean = false,
     val targetSizeEnabled: Boolean = false,
     val targetSizeKb: Int = 200,
@@ -119,7 +119,7 @@ data class CompressionConfig(
     val googleDriveFolderId: String? = null,
     val googleDriveFolderName: String = "PictSync Drive",
     val googleDriveAccountEmail: String? = null,
-    val themeStyle: AppThemeChoice = AppThemeChoice.CARBON_BLUE
+    val themeStyle: AppThemeChoice = AppThemeChoice.MINIMAL_LIGHT
 )
 
 enum class QueueStatus(val wireName: String) {
