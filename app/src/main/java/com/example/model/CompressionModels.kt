@@ -1,0 +1,291 @@
+package com.example.model
+
+import android.net.Uri
+
+enum class ProcessingMode(val label: String) {
+    SINGLE("Satuan"),
+    BATCH("Batch Folder")
+}
+
+enum class CompressionPreset(val label: String, val maxWidth: Int, val maxHeight: Int, val quality: Int, val format: OutputFormat) {
+    PRESET_1152_JPEG("JPEG 85% • Box 1152×768", 1152, 768, 85, OutputFormat.JPEG);
+
+    val subfolderName: String
+        get() = "1152x768"
+}
+
+enum class AppThemeChoice(val label: String) {
+    CARBON_BLUE("Carbon & Electric Blue"),
+    EMERALD_CYBERPUNK("Emerald Cyberpunk"),
+    SUNSET_AMBER("Sunset Amber"),
+    ROYAL_PURPLE("Royal Purple"),
+    MINIMAL_LIGHT("Minimal Light")
+}
+
+enum class StudioTab(val label: String) {
+    COMPRESS("Kompresi"),
+    WATERMARK("Watermark"),
+    RESULTS("Hasil"),
+    SETTINGS("Pengaturan")
+}
+
+enum class OutputFormat(val label: String, val extension: String, val mimeType: String) {
+    JPEG("JPEG", "jpg", "image/jpeg"),
+    WEBP("WebP", "webp", "image/webp"),
+    PNG("PNG", "png", "image/png")
+}
+
+enum class DimensionMode(val label: String) {
+    BOUNDING_BOX("Box 1152×768"),
+    ORIGINAL("Asli"),
+    PERCENTAGE("Skala %"),
+    MAX_BOUNDS("Maks")
+}
+
+enum class ExifDateSource(val label: String) {
+    CAMERA_ORIGINAL("Bawaan Kamera"),
+    CURRENT_TIME("Waktu Sekarang"),
+    CUSTOM("Atur Manual")
+}
+
+enum class ExifDateFormat(val label: String, val pattern: String) {
+    CLASSIC_SLASH("dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm"),
+    EDITORIAL("dd MMM yyyy • HH:mm", "dd MMM yyyy • HH:mm"),
+    ISO_FULL("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss"),
+    DATE_ONLY("dd MM yyyy", "dd MM yyyy")
+}
+
+enum class WatermarkType(val label: String) {
+    TEXT("Teks"),
+    IMAGE("Logo"),
+    TIMESTAMP("Tanggal EXIF")
+}
+
+enum class WatermarkPosition(val label: String, val row: Int, val col: Int) {
+    TOP_LEFT("Kiri Atas", 0, 0),
+    TOP_CENTER("Tengah Atas", 0, 1),
+    TOP_RIGHT("Kanan Atas", 0, 2),
+    CENTER_LEFT("Kiri Tengah", 1, 0),
+    CENTER("Tengah", 1, 1),
+    CENTER_RIGHT("Kanan Tengah", 1, 2),
+    BOTTOM_LEFT("Kiri Bawah", 2, 0),
+    BOTTOM_CENTER("Tengah Bawah", 2, 1),
+    BOTTOM_RIGHT("Kanan Bawah", 2, 2)
+}
+
+enum class SaveDestination(val label: String) {
+    GALLERY("Galeri Perangkat"),
+    CUSTOM_FOLDER("Folder Pilihan (SAF)")
+}
+
+data class ExifMetadata(
+    val dateTimeOriginal: String? = null,
+    val subSecTimeOriginal: String? = null,
+    val cameraMake: String? = null,
+    val cameraModel: String? = null,
+    val lensModel: String? = null,
+    val fNumber: String? = null,
+    val exposureTime: String? = null,
+    val iso: String? = null,
+    val focalLength: String? = null
+) {
+    val cameraSummary: String?
+        get() = listOfNotNull(cameraMake?.trim(), cameraModel?.trim())
+            .distinct()
+            .joinToString(" ")
+            .ifBlank { null }
+}
+
+data class CompressionConfig(
+    val quality: Int = 85,
+    val format: OutputFormat = OutputFormat.JPEG,
+    val dimensionMode: DimensionMode = DimensionMode.BOUNDING_BOX,
+    val scalePercent: Int = 75,
+    val maxWidthPx: Int = 1152,
+    val maxHeightPx: Int = 768,
+    val retryMode1280: Boolean = false,
+    val targetSizeEnabled: Boolean = false,
+    val targetSizeKb: Int = 200,
+    val keepExifRotation: Boolean = true,
+    val preserveCameraExif: Boolean = true,
+    val stripGps: Boolean = true,
+    val autoDeleteCacheAfterUpload: Boolean = true,
+    val wifiOnlyUpload: Boolean = false,
+    val preserveOriginalFileName: Boolean = true,
+    val exifDateSource: ExifDateSource = ExifDateSource.CAMERA_ORIGINAL,
+    val customExifEpochMs: Long = System.currentTimeMillis(),
+    val customFolderName: String = "compress+wm+upload",
+    val uploadToGoogleDrive: Boolean = false,
+    val googleDriveFolderId: String? = null,
+    val googleDriveFolderName: String = "compress+wm+upload Drive",
+    val googleDriveAccountEmail: String? = null,
+    val themeStyle: AppThemeChoice = AppThemeChoice.CARBON_BLUE
+)
+
+enum class QueueStatus(val wireName: String) {
+    PENDING("pending"),
+    COMPRESSING("compressing"),
+    READY("ready"),
+    UPLOADING("uploading"),
+    DONE("done"),
+    FAILED("failed");
+
+    companion object {
+        fun fromWire(value: String?): QueueStatus =
+            entries.firstOrNull { it.wireName.equals(value, ignoreCase = true) } ?: PENDING
+    }
+}
+
+data class QueueFailedEntry(
+    val hash12: String,
+    val fileName: String,
+    val errorMessage: String,
+    val retryCount: Int
+)
+
+data class QueueSummaryState(
+    val sessionId: String? = null,
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val compressingCount: Int = 0,
+    val readyCount: Int = 0,
+    val uploadingCount: Int = 0,
+    val doneCount: Int = 0,
+    val failedCount: Int = 0,
+    val failedEntries: List<QueueFailedEntry> = emptyList(),
+    val manifestJsonPath: String? = null,
+    val manifestCsvPath: String? = null,
+    val isWorkerRunning: Boolean = false
+) {
+    val activeProcessingCount: Int
+        get() = compressingCount + readyCount + uploadingCount
+}
+
+data class DriveFolderOption(
+    val id: String,
+    val name: String,
+    val webViewLink: String? = null
+)
+
+data class DriveStorageQuota(
+    val usageBytes: Long,
+    val limitBytes: Long?,
+    val email: String? = null
+)
+
+data class DriveFileItem(
+    val id: String,
+    val name: String,
+    val mimeType: String,
+    val sizeBytes: Long = 0L,
+    val modifiedTime: String? = null,
+    val webViewLink: String? = null
+)
+
+data class WatermarkConfig(
+    val enabled: Boolean = false,
+    val type: WatermarkType = WatermarkType.TEXT,
+    val text: String = "© Compress Foto & WM",
+    val textColorArgb: Int = 0xFFFFFFFF.toInt(),
+    val textBold: Boolean = true,
+    val textShadow: Boolean = true,
+    val imageUri: Uri? = null,
+    val imageName: String? = null,
+    val sizePercent: Float = 0.18f,
+    val opacity: Float = 0.75f,
+    val position: WatermarkPosition = WatermarkPosition.BOTTOM_RIGHT,
+    val positionX: Float = 1.0f,
+    val positionY: Float = 1.0f,
+    val marginPercent: Float = 0.04f,
+    val tiled: Boolean = false,
+    val includeExifDateInText: Boolean = false,
+    val exifDateSource: ExifDateSource = ExifDateSource.CAMERA_ORIGINAL,
+    val exifDateFormat: ExifDateFormat = ExifDateFormat.DATE_ONLY,
+    val customExifEpochMs: Long = System.currentTimeMillis(),
+    val includeCameraInfo: Boolean = false
+)
+
+data class SavedStudioPreset(
+    val id: String,
+    val name: String,
+    val compression: CompressionConfig,
+    val watermark: WatermarkConfig,
+    val savedAtMs: Long
+)
+
+data class SourcePhotoItem(
+    val id: String,
+    val uri: Uri,
+    val displayName: String,
+    val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
+    val mimeType: String,
+    val exifMetadata: ExifMetadata = ExifMetadata(),
+    val lastModifiedMs: Long? = null
+)
+
+data class PreviewState(
+    val isGenerating: Boolean = false,
+    val previewBytes: ByteArray? = null,
+    val estimatedSizeBytes: Long = 0L,
+    val outputWidth: Int = 0,
+    val outputHeight: Int = 0,
+    val effectiveQuality: Int = 80,
+    val effectiveFormat: OutputFormat = OutputFormat.JPEG,
+    val resolvedExifTimestampLabel: String? = null,
+    val errorMessage: String? = null
+)
+
+data class CompressedResultItem(
+    val id: String,
+    val sourceName: String,
+    val outputName: String,
+    val outputUri: Uri,
+    val originalBytes: Long,
+    val compressedBytes: Long,
+    val outputWidth: Int,
+    val outputHeight: Int,
+    val qualityUsed: Int,
+    val format: OutputFormat,
+    val savedLocationLabel: String,
+    val driveUploaded: Boolean = false,
+    val exifTimestampLabel: String? = null,
+    val captureEpochMs: Long? = null,
+    val deltaFromPreviousSec: Long? = null,
+    val frameIndex: Int = 0,
+    val frameTotal: Int = 0,
+    val burstContextText: String? = null,
+    val thumbnailStripped: Boolean = false,
+    val hash12: String? = null,
+    val timestampMs: Long
+)
+
+data class BatchProgress(
+    val isRunning: Boolean = false,
+    val currentPhase: String = "Mengompresi foto...",
+    val currentIndex: Int = 0,
+    val totalCount: Int = 0,
+    val currentFileName: String = "",
+    val completedOriginalBytes: Long = 0L,
+    val completedCompressedBytes: Long = 0L,
+    val failedCount: Int = 0,
+    val isUploadingToDrive: Boolean = false,
+    val driveUploadedCount: Int = 0,
+    val driveTotalCount: Int = 0,
+    val driveCurrentBatch: Int = 0,
+    val driveTotalBatches: Int = 0
+) {
+    val compressPercent: Int
+        get() = if (totalCount > 0) ((currentIndex * 100f) / totalCount).roundToIntClamped() else 0
+
+    val drivePercent: Int
+        get() = if (driveTotalCount > 0) ((driveUploadedCount * 100f) / driveTotalCount).roundToIntClamped() else 0
+
+    private fun Float.roundToIntClamped(): Int = kotlin.math.round(this).toInt().coerceIn(0, 100)
+}
+
+data class OutputFolderInfo(
+    val treeUri: Uri,
+    val displayName: String
+)

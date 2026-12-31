@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "Preset": {
+      "title": "Preset",
+      "description": "User saved compression and watermark preset",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID of the preset"
+        },
+        "name": {
+          "type": "string",
+          "description": "User preset display name"
+        },
+        "quality": {
+          "type": "integer",
+          "description": "Compression quality percentage"
+        },
+        "format": {
+          "type": "string",
+          "description": "Output format: JPEG, WEBP, PNG"
+        },
+        "dimensionMode": {
+          "type": "string",
+          "description": "Dimension scaling mode"
+        },
+        "scalePercent": {
+          "type": "integer",
+          "description": "Scale percentage for resizing"
+        },
+        "targetSizeEnabled": {
+          "type": "boolean",
+          "description": "Whether target KB limit is enabled"
+        },
+        "targetSizeKb": {
+          "type": "integer",
+          "description": "Target file size limit in KB"
+        },
+        "customFolderName": {
+          "type": "string",
+          "description": "Custom output folder name"
+        },
+        "themeStyle": {
+          "type": "string",
+          "description": "User selected app theme"
+        },
+        "watermarkEnabled": {
+          "type": "boolean",
+          "description": "Whether watermark is enabled"
+        },
+        "watermarkText": {
+          "type": "string",
+          "description": "Text content of the watermark"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp via serverTimestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp via serverTimestamp"
+        }
+      },
+      "required": ["userId", "name", "quality", "format", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/presets/{presetId}": {
+      "schema": {
+        "$ref": "#/entities/Preset"
+      },
+      "description": "Private collection storing compression presets for each authenticated user"
+    }
+  }
+}

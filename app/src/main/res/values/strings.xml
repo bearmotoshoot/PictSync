@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">compress+wm+upload</string>
+    <string name="tagline_studio">Studio Kompresi &amp; Watermark</string>
+    <string name="mode_single">Satuan</string>
+    <string name="mode_batch">Batch Folder</string>
+    <string name="tab_compress">Kompresi</string>
+    <string name="tab_watermark">Watermark</string>
+    <string name="tab_results">Hasil</string>
+    <string name="pick_single_photo">Pilih Foto</string>
+    <string name="pick_folder">Pilih Folder</string>
+    <string name="pick_multi_photos">Pilih Banyak Foto</string>
+    <string name="pick_logo">Pilih Logo / Gambar</string>
+    <string name="compress_and_save">Kompres &amp; Simpan</string>
+    <string name="compress_batch_action">Proses %1$d Foto</string>
+    <string name="empty_title">Pilih foto atau folder untuk mulai</string>
+    <string name="empty_subtitle">Kompres satuan atau batch satu folder, atur target KB, dimensi, EXIF, serta watermark teks atau logo.</string>
+</resources>
