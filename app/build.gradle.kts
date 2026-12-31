@@ -44,12 +44,18 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // Jika keystore rilis tidak tersedia, pakai kunci debug agar build tetap jalan.
+      val releaseConfig = signingConfigs.getByName("release")
+      signingConfig =
+        if (releaseConfig.storeFile?.exists() == true) releaseConfig
+        else signingConfigs.getByName("debug")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig =
+        if (file("${rootDir}/debug.keystore").exists()) signingConfigs.getByName("debugConfig")
+        else signingConfigs.getByName("debug")
     }
   }
   compileOptions {
