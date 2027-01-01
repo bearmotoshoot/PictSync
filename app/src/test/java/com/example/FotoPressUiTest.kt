@@ -41,27 +41,41 @@ class FotoPressUiTest {
         composeRule.onNodeWithTag("pick_single_photo_button").assertIsDisplayed()
         composeRule.onNodeWithTag("pick_folder_button").assertIsDisplayed()
 
-        // Enable Target KB switch and enter 150 KB
-        composeRule.onNodeWithTag("target_kb_switch").performScrollTo().performClick()
+        // Verify compact workflow preset picker button opens dialog without stacking inline presets
+        composeRule.onNodeWithTag("open_workflow_presets_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workflow_preset_marketplace").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Target ≤ 300 KB").assertIsDisplayed()
+        // Dismiss transient preset-applied snackbar so it doesn't intercept taps near the bottom edge
+        composeRule.mainClock.advanceTimeBy(4500L)
+        composeRule.waitForIdle()
+
+        // Verify Target KB switch and enter 150 KB + skip already small switch
         composeRule.onNodeWithTag("target_kb_input").performScrollTo().performTextReplacement("150")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Target ≤ 150 KB").assertIsDisplayed()
+        composeRule.onNodeWithTag("skip_already_small_switch").performScrollTo().assertIsDisplayed()
 
         // Verify longest edge controls on Compression tab
         composeRule.onNodeWithTag("longest_edge_slider").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("longest_edge_input").performScrollTo().assertIsDisplayed()
 
-        // Switch to Watermark tab, enable watermark, verify slider position controls & center snap
+        // Switch to Watermark tab, enable watermark, verify live canvas, style presets button, 3 sub-tabs, auto-readable switch & 3x3 snap grid
         composeRule.onNodeWithTag("tab_watermark").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("watermark_enabled_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("watermark_pos_x_slider").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("watermark_pos_y_slider").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("wm_pos_center").performScrollTo().performClick()
+        composeRule.onNodeWithTag("watermark_live_canvas").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_open_style_presets_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_subtab_style").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Posisi: X 50% • Y 50%").assertIsDisplayed()
+        composeRule.onNodeWithTag("watermark_readable_auto_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_subtab_position").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wm_grid_1_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("X 50% • Y 50%").assertIsDisplayed()
 
         // Verify date format selector chips were removed from Watermark
         assertTrue(composeRule.onAllNodesWithTag("wm_exif_format_classic_slash").fetchSemanticsNodes().isEmpty())

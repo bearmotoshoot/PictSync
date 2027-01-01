@@ -94,6 +94,8 @@ import com.example.ui.components.SavedPresetsBar
 import com.example.ui.components.SettingsControlsPanel
 import com.example.ui.components.StudioPreviewArea
 import com.example.ui.components.WatermarkControlsPanel
+import com.example.ui.components.WatermarkStylePresetsDialog
+import com.example.ui.components.WorkflowPresetsDialog
 import com.example.ui.theme.FotoPressTheme
 
 @Composable
@@ -105,6 +107,8 @@ fun FotoPressScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var showWorkflowPresetsDialog by remember { mutableStateOf(false) }
+    var showWatermarkStylePresetsDialog by remember { mutableStateOf(false) }
     var showProcessChoiceDialog by remember { mutableStateOf(false) }
     var showDriveFolderPickerDialog by remember { mutableStateOf(false) }
     var pendingBgUploadFlag by remember { mutableStateOf<Boolean?>(null) }
@@ -299,6 +303,8 @@ fun FotoPressScreen(
                                 onPickOutputFolder = { outputFolderLauncher.launch(null) },
                                 onConnectGoogleDrive = launchGoogleSignIn,
                                 onOpenDriveFolderPicker = { showDriveFolderPickerDialog = true },
+                                onOpenWorkflowPresets = { showWorkflowPresetsDialog = true },
+                                onOpenWatermarkStylePresets = { showWatermarkStylePresetsDialog = true },
                                 onExportManifest = exportManifestAndShare
                             )
                         }
@@ -311,19 +317,22 @@ fun FotoPressScreen(
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StudioPreviewArea(
-                            uiState = uiState,
-                            onPickSinglePhoto = launchSinglePicker,
-                            onPickFolder = { sourceFolderLauncher.launch(null) },
-                            onToggleSubfolders = viewModel::toggleIncludeSubfolders,
-                            onRemoveBatchPhoto = viewModel::removeBatchPhoto,
-                            onClearSelection = viewModel::clearSelection,
-                            onPrevBatchSample = viewModel::prevBatchSample,
-                            onNextBatchSample = viewModel::nextBatchSample,
-                            onSelectBatchSample = viewModel::selectBatchSample,
-                            compact = true,
-                            previewHeight = compactPreviewHeight
-                        )
+                        val hideTopPreview = uiState.activeTab == StudioTab.WATERMARK && uiState.watermarkConfig.enabled
+                        if (!hideTopPreview) {
+                            StudioPreviewArea(
+                                uiState = uiState,
+                                onPickSinglePhoto = launchSinglePicker,
+                                onPickFolder = { sourceFolderLauncher.launch(null) },
+                                onToggleSubfolders = viewModel::toggleIncludeSubfolders,
+                                onRemoveBatchPhoto = viewModel::removeBatchPhoto,
+                                onClearSelection = viewModel::clearSelection,
+                                onPrevBatchSample = viewModel::prevBatchSample,
+                                onNextBatchSample = viewModel::nextBatchSample,
+                                onSelectBatchSample = viewModel::selectBatchSample,
+                                compact = true,
+                                previewHeight = compactPreviewHeight
+                            )
+                        }
 
                         FloatingStudioTabBar(
                             activeTab = uiState.activeTab,
@@ -358,6 +367,8 @@ fun FotoPressScreen(
                                 onPickOutputFolder = { outputFolderLauncher.launch(null) },
                                 onConnectGoogleDrive = launchGoogleSignIn,
                                 onOpenDriveFolderPicker = { showDriveFolderPickerDialog = true },
+                                onOpenWorkflowPresets = { showWorkflowPresetsDialog = true },
+                                onOpenWatermarkStylePresets = { showWatermarkStylePresetsDialog = true },
                                 onExportManifest = exportManifestAndShare
                             )
 
@@ -373,19 +384,21 @@ fun FotoPressScreen(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StudioPreviewArea(
-                            uiState = uiState,
-                            onPickSinglePhoto = launchSinglePicker,
-                            onPickFolder = { sourceFolderLauncher.launch(null) },
-                            onToggleSubfolders = viewModel::toggleIncludeSubfolders,
-                            onRemoveBatchPhoto = viewModel::removeBatchPhoto,
-                            onClearSelection = viewModel::clearSelection,
-                            onPrevBatchSample = viewModel::prevBatchSample,
-                            onNextBatchSample = viewModel::nextBatchSample,
-                            onSelectBatchSample = viewModel::selectBatchSample,
-                            compact = true,
-                            previewHeight = 140.dp
-                        )
+                        if (!(uiState.activeTab == StudioTab.WATERMARK && uiState.watermarkConfig.enabled)) {
+                            StudioPreviewArea(
+                                uiState = uiState,
+                                onPickSinglePhoto = launchSinglePicker,
+                                onPickFolder = { sourceFolderLauncher.launch(null) },
+                                onToggleSubfolders = viewModel::toggleIncludeSubfolders,
+                                onRemoveBatchPhoto = viewModel::removeBatchPhoto,
+                                onClearSelection = viewModel::clearSelection,
+                                onPrevBatchSample = viewModel::prevBatchSample,
+                                onNextBatchSample = viewModel::nextBatchSample,
+                                onSelectBatchSample = viewModel::selectBatchSample,
+                                compact = true,
+                                previewHeight = 140.dp
+                            )
+                        }
 
                         if (uiState.savedPresets.isNotEmpty() || uiState.hasUnsavedChanges) {
                             SavedPresetsBar(
@@ -413,6 +426,8 @@ fun FotoPressScreen(
                             onPickOutputFolder = { outputFolderLauncher.launch(null) },
                             onConnectGoogleDrive = launchGoogleSignIn,
                             onOpenDriveFolderPicker = { showDriveFolderPickerDialog = true },
+                            onOpenWorkflowPresets = { showWorkflowPresetsDialog = true },
+                            onOpenWatermarkStylePresets = { showWatermarkStylePresetsDialog = true },
                             onExportManifest = exportManifestAndShare
                         )
 
@@ -428,6 +443,18 @@ fun FotoPressScreen(
         onDismiss = { showSavePresetDialog = false },
         onSaveDefault = viewModel::saveCurrentDefaultSettings,
         onSaveNamed = viewModel::saveNamedPreset
+    )
+
+    WorkflowPresetsDialog(
+        visible = showWorkflowPresetsDialog,
+        onDismiss = { showWorkflowPresetsDialog = false },
+        onSelectPreset = viewModel::applyWorkflowPreset
+    )
+
+    WatermarkStylePresetsDialog(
+        visible = showWatermarkStylePresetsDialog,
+        onDismiss = { showWatermarkStylePresetsDialog = false },
+        onSelectPreset = viewModel::applyWatermarkStylePreset
     )
 
     val pendingCount = if (uiState.mode == ProcessingMode.BATCH) uiState.batchPhotos.size else if (uiState.singlePhoto != null) 1 else 0
@@ -698,6 +725,8 @@ private fun StudioTabContent(
     onPickOutputFolder: () -> Unit,
     onConnectGoogleDrive: () -> Unit,
     onOpenDriveFolderPicker: () -> Unit,
+    onOpenWorkflowPresets: () -> Unit,
+    onOpenWatermarkStylePresets: () -> Unit,
     onExportManifest: (sessionId: String?, asCsv: Boolean) -> Unit
 ) {
     val detectedExifDate = uiState.activePreviewPhoto?.exifMetadata?.dateTimeOriginal
@@ -717,13 +746,20 @@ private fun StudioTabContent(
                 onPreserveCameraExifToggle = viewModel::togglePreserveCameraExif,
                 onCompressionExifSourceChange = viewModel::updateCompressionExifDateSource,
                 onCompressionCustomExifTimeChange = viewModel::updateCompressionCustomExifTime,
-                onApplyQuickProfile = viewModel::applyQuickProfile
+                onApplyQuickProfile = viewModel::applyQuickProfile,
+                onOpenWorkflowPresets = onOpenWorkflowPresets,
+                onToggleSkipAlreadySmallFiles = viewModel::toggleSkipAlreadySmallFiles
             )
         }
         StudioTab.WATERMARK -> {
             WatermarkControlsPanel(
                 config = uiState.watermarkConfig,
                 detectedCameraExifDate = detectedExifDate,
+                previewPhoto = uiState.activePreviewPhoto,
+                batchIndex = uiState.batchPreviewIndex,
+                batchCount = if (uiState.mode == ProcessingMode.BATCH) uiState.batchPhotos.size else 0,
+                onPrevBatchSample = viewModel::prevBatchSample,
+                onNextBatchSample = viewModel::nextBatchSample,
                 onToggleEnabled = viewModel::toggleWatermarkEnabled,
                 onTypeChange = viewModel::updateWatermarkType,
                 onTextChange = viewModel::updateWatermarkText,
@@ -735,6 +771,7 @@ private fun StudioTabContent(
                 onOpacityChange = viewModel::updateWatermarkOpacity,
                 onPositionXChange = viewModel::updateWatermarkPositionX,
                 onPositionYChange = viewModel::updateWatermarkPositionY,
+                onPreviewPositionXY = viewModel::previewWatermarkPositionXY,
                 onPositionPresetXY = viewModel::updateWatermarkPositionXY,
                 onMarginChange = viewModel::updateWatermarkMargin,
                 onToggleTiled = viewModel::toggleWatermarkTiled,
@@ -742,7 +779,10 @@ private fun StudioTabContent(
                 onExifDateSourceChange = viewModel::updateWatermarkExifDateSource,
                 onExifDateFormatChange = viewModel::updateWatermarkExifDateFormat,
                 onCustomExifTimeChange = viewModel::updateWatermarkCustomExifTime,
-                onToggleIncludeCameraInfo = viewModel::toggleIncludeCameraInfo
+                onToggleIncludeCameraInfo = viewModel::toggleIncludeCameraInfo,
+                onToggleAdaptiveContrast = viewModel::toggleWatermarkAdaptiveContrast,
+                onToggleReadableAuto = viewModel::toggleWatermarkReadableAuto,
+                onOpenStylePresets = onOpenWatermarkStylePresets
             )
         }
         StudioTab.RESULTS -> {

@@ -16,9 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material3.Card
@@ -41,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,120 +70,86 @@ fun CompressionControlsPanel(
     onCompressionExifSourceChange: (ExifDateSource) -> Unit,
     onCompressionCustomExifTimeChange: (Long) -> Unit,
     onApplyQuickProfile: (quality: Int, targetKbEnabled: Boolean, targetKb: Int, dimMode: DimensionMode, maxW: Int, maxH: Int, format: OutputFormat) -> Unit = { _, _, _, _, _, _, _ -> },
+    onOpenWorkflowPresets: () -> Unit = {},
+    onToggleSkipAlreadySmallFiles: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val cardShape = RoundedCornerShape(20.dp)
+    val haptic = LocalHapticFeedback.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Profil Cepat (Opsional, default terlipat agar tab Kompresi tetap ringkas)
-        var quickProfilesExpanded by remember { mutableStateOf(false) }
+        // 0. Preset Alur Kerja (Tersembunyi dalam dialog pilihan agar UI tetap bersih & tidak menumpuk)
         Card(
             shape = cardShape,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(onClick = onOpenWorkflowPresets)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("open_workflow_presets_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable { quickProfilesExpanded = !quickProfilesExpanded }
-                        .testTag("quick_profile_toggle_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(7.dp)
+                        )
+                    }
+                    Column {
                         Text(
-                            text = "Profil Cepat (Opsional)",
+                            text = "Preset Alur Kerja",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (quickProfilesExpanded) {
-                                "Ketuk preset atau bebas ubah pengaturan di bawah"
-                            } else {
-                                "Tersembunyi • Ketuk untuk tampilkan preset instan"
-                            },
+                            text = "Pilih profil siap pakai (Marketplace, CPNS, Proyek, HD)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = if (quickProfilesExpanded) "Tutup" else "Tampil",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Icon(
-                                imageVector = if (quickProfilesExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = if (quickProfilesExpanded) "Sembunyikan profil cepat" else "Tampilkan profil cepat",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                 }
-
-                AnimatedVisibility(visible = quickProfilesExpanded) {
-                    FlowRow(
-                        modifier = Modifier.padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        val isFhd85 = !config.targetSizeEnabled &&
-                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
-                            config.maxWidthPx == 1920 &&
-                            config.quality == 85 &&
-                            config.format == OutputFormat.JPEG
-                        FilterChip(
-                            selected = isFhd85,
-                            onClick = {
-                                onApplyQuickProfile(85, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1920, 1920, OutputFormat.JPEG)
-                            },
-                            label = { Text("Full HD 1920px • 85%", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("quick_profile_fhd_85")
+                        Text(
+                            text = "Pilih",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
-
-                        val isWeb200 = config.targetSizeEnabled &&
-                            config.targetSizeKb == 200 &&
-                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
-                            config.maxWidthPx == 1280
-                        FilterChip(
-                            selected = isWeb200,
-                            onClick = {
-                                onApplyQuickProfile(85, true, 200, DimensionMode.MAX_BOUNDS, 1280, 1280, OutputFormat.JPEG)
-                            },
-                            label = { Text("Hemat Web ≤ 200 KB", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("quick_profile_web_200kb")
-                        )
-
-                        val isSosmed90 = !config.targetSizeEnabled &&
-                            config.dimensionMode == DimensionMode.MAX_BOUNDS &&
-                            config.maxWidthPx == 1080 &&
-                            config.quality == 90
-                        FilterChip(
-                            selected = isSosmed90,
-                            onClick = {
-                                onApplyQuickProfile(90, false, config.targetSizeKb, DimensionMode.MAX_BOUNDS, 1080, 1080, OutputFormat.JPEG)
-                            },
-                            label = { Text("Sosmed 1080px • 90%", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.testTag("quick_profile_sosmed_90")
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Buka daftar preset",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -281,6 +249,34 @@ fun CompressionControlsPanel(
                                 .fillMaxWidth()
                                 .testTag("target_kb_input")
                         )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { onToggleSkipAlreadySmallFiles(!config.skipAlreadySmallFiles) }
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Lewati foto yang sudah kecil",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Jika ukuran asli sudah ≤ ${config.targetSizeKb} KB, file tidak dikompres ulang",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = config.skipAlreadySmallFiles,
+                                onCheckedChange = onToggleSkipAlreadySmallFiles,
+                                modifier = Modifier.testTag("skip_already_small_switch")
+                            )
+                        }
                     }
                 }
 
@@ -305,9 +301,16 @@ fun CompressionControlsPanel(
                                 )
                             }
                         }
+                        val keyQualities = remember { setOf(75, 80, 85, 90, 95, 100) }
                         Slider(
                             value = config.quality.toFloat(),
-                            onValueChange = { onQualityChange(it.roundToInt()) },
+                            onValueChange = { raw ->
+                                val next = raw.roundToInt()
+                                if (next != config.quality && next in keyQualities) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onQualityChange(next)
+                            },
                             valueRange = 10f..100f,
                             steps = 17,
                             modifier = Modifier.testTag("quality_slider")
@@ -445,10 +448,14 @@ fun CompressionControlsPanel(
 
                             // Slider (480px to 3840px)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val keyEdges = remember { setOf(1080, 1280, 1600, 1920, 2048, 2560, 3840) }
                                 Slider(
                                     value = config.maxWidthPx.toFloat().coerceIn(480f, 3840f),
                                     onValueChange = { raw ->
                                         val rounded = (raw / 20f).roundToInt() * 20
+                                        if (rounded != config.maxWidthPx && rounded in keyEdges) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                         onMaxDimensionsChange(rounded, rounded)
                                     },
                                     valueRange = 480f..3840f,

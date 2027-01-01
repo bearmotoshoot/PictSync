@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,19 +22,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,13 +50,20 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,18 +73,26 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.ExifDateFormat
 import com.example.model.ExifDateSource
+import com.example.model.SourcePhotoItem
 import com.example.model.WatermarkConfig
-import com.example.model.WatermarkPosition
 import com.example.model.WatermarkType
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private enum class WatermarkSubTab(val label: String, val tag: String) {
+    CONTENT("Isi", "content"),
+    STYLE("Gaya", "style"),
+    POSITION("Posisi", "position")
+}
+
+// Neutral-first color palette so watermarks look refined & tasteful on any photo
 private val WatermarkColorSwatches = listOf(
     0xFFFFFFFF.toInt() to "Putih",
     0xFF14171C.toInt() to "Hitam",
-    0xFFFF9F1C.toInt() to "Oranye Kamera",
-    0xFFFF6B35.toInt() to "Koral",
-    0xFF00BFA5.toInt() to "Teal",
-    0xFF4C9AFF.toInt() to "Biru"
+    0xFFCBD5E1.toInt() to "Perak",
+    0xFFF5E6C8.toInt() to "Krem",
+    0xFFFF9F1C.toInt() to "Oranye",
+    0xFF14B8A6.toInt() to "Teal"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,6 +100,11 @@ private val WatermarkColorSwatches = listOf(
 fun WatermarkControlsPanel(
     config: WatermarkConfig,
     detectedCameraExifDate: String?,
+    previewPhoto: SourcePhotoItem? = null,
+    batchIndex: Int = 0,
+    batchCount: Int = 0,
+    onPrevBatchSample: () -> Unit = {},
+    onNextBatchSample: () -> Unit = {},
     onToggleEnabled: (Boolean) -> Unit,
     onTypeChange: (WatermarkType) -> Unit,
     onTextChange: (String) -> Unit,
@@ -91,6 +116,7 @@ fun WatermarkControlsPanel(
     onOpacityChange: (Float) -> Unit,
     onPositionXChange: (Float) -> Unit,
     onPositionYChange: (Float) -> Unit,
+    onPreviewPositionXY: (Float, Float) -> Unit = onPositionXChange.let { px -> { x, y -> px(x); onPositionYChange(y) } },
     onPositionPresetXY: (Float, Float) -> Unit,
     onMarginChange: (Float) -> Unit,
     onToggleTiled: (Boolean) -> Unit,
@@ -99,53 +125,94 @@ fun WatermarkControlsPanel(
     onExifDateFormatChange: (ExifDateFormat) -> Unit,
     onCustomExifTimeChange: (Long) -> Unit,
     onToggleIncludeCameraInfo: (Boolean) -> Unit,
+    onToggleAdaptiveContrast: (Boolean) -> Unit = {},
+    onToggleReadableAuto: (Boolean) -> Unit = { enabled ->
+        onToggleShadow(enabled)
+        onToggleAdaptiveContrast(enabled)
+    },
+    onOpenStylePresets: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val haptic = LocalHapticFeedback.current
+    var activeSubTab by remember { mutableStateOf(WatermarkSubTab.CONTENT) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Master Toggle + Type
+        // 1. Compact Master Toggle + Style Preset Button
         Card(
             shape = cardShape,
             border = cardBorder,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.size(34.dp)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(36.dp)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.BrandingWatermark,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(7.dp)
+                        )
+                    }
+                    Column {
+                        Text("Watermark", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (config.enabled) "Aktif • Geser langsung di kanvas" else "Nonaktif",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenStylePresets)
+                            .testTag("wm_open_style_presets_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.BrandingWatermark,
+                                Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                        }
-                        Column {
-                            Text("Sisipkan Watermark", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Teks, logo transparan, atau tanggal & waktu EXIF",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Gaya",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -155,484 +222,596 @@ fun WatermarkControlsPanel(
                         modifier = Modifier.testTag("watermark_enabled_switch")
                     )
                 }
+            }
+        }
 
-                AnimatedVisibility(visible = config.enabled) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            WatermarkType.entries.forEachIndexed { index, type ->
-                                SegmentedButton(
-                                    selected = config.type == type,
-                                    onClick = { onTypeChange(type) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = WatermarkType.entries.size
-                                    ),
-                                    icon = {
-                                        Icon(
-                                            imageVector = when (type) {
-                                                WatermarkType.TEXT -> Icons.Rounded.TextFields
-                                                WatermarkType.IMAGE -> Icons.Rounded.Image
-                                                WatermarkType.TIMESTAMP -> Icons.Rounded.Schedule
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("watermark_type_${type.name.lowercase()}")
-                                ) {
-                                    Text(
-                                        text = type.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
+        // 2. Always-available Interactive 0ms Live Canvas (even when no photo picked yet!)
+        AnimatedVisibility(visible = config.enabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WatermarkLiveCanvas(
+                    config = config,
+                    previewPhoto = previewPhoto,
+                    detectedCameraExifDate = detectedCameraExifDate,
+                    batchIndex = batchIndex,
+                    batchCount = batchCount,
+                    onPrevBatchSample = onPrevBatchSample,
+                    onNextBatchSample = onNextBatchSample,
+                    onPreviewPositionXY = onPreviewPositionXY,
+                    onCommitPositionXY = onPositionPresetXY
+                )
+
+                // 3. Compact 3 Sub-Tabs: Isi • Gaya • Posisi
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = cardBorder
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        WatermarkSubTab.entries.forEach { tab ->
+                            val selected = activeSubTab == tab
+                            val icon = when (tab) {
+                                WatermarkSubTab.CONTENT -> Icons.Rounded.TextFields
+                                WatermarkSubTab.STYLE -> Icons.Rounded.Tune
+                                WatermarkSubTab.POSITION -> Icons.Rounded.OpenWith
                             }
-                        }
-
-                        if (config.type == WatermarkType.TEXT) {
-                            OutlinedTextField(
-                                value = config.text,
-                                onValueChange = onTextChange,
-                                label = { Text("Teks Watermark") },
-                                placeholder = { Text("Contoh: © Studio Kita") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
+                            Surface(
+                                onClick = { activeSubTab = tab },
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("watermark_text_input")
-                            )
-                        }
-
-                        if (config.type == WatermarkType.IMAGE) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("wm_subtab_${tab.tag}")
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(MaterialTheme.shapes.medium)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline,
-                                            MaterialTheme.shapes.medium
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (config.imageUri != null) {
-                                        AsyncImage(
-                                            model = config.imageUri,
-                                            contentDescription = "Logo watermark",
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .padding(4.dp)
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Rounded.Image,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    OutlinedButton(
-                                        onClick = onPickLogo,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(48.dp)
-                                            .testTag("pick_watermark_logo_button")
-                                    ) {
-                                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = config.imageName ?: stringResource(R.string.pick_logo),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = "Mendukung PNG transparan atau JPG",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Color & Style controls (for TEXT, TIMESTAMP, or IMAGE+EXIF stamp)
-                        if (config.type != WatermarkType.IMAGE || config.includeExifDateInText) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Warna Teks / Stamp", style = MaterialTheme.typography.titleSmall)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    WatermarkColorSwatches.forEach { (argb, label) ->
-                                        val swatchColor = Color(argb)
-                                        val selected = config.textColorArgb == argb
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchColor)
-                                                .border(
-                                                    width = if (selected) 3.dp else 1.dp,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { onTextColorChange(argb) }
-                                                .testTag("watermark_color_$label"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (selected) {
-                                                Icon(
-                                                    Icons.Rounded.Check,
-                                                    contentDescription = "Warna $label dipilih",
-                                                    tint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                FilterChip(
-                                    selected = config.textBold,
-                                    onClick = { onToggleBold(!config.textBold) },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.FormatBold, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
-                                    label = { Text("Tebal") },
-                                    modifier = Modifier.testTag("watermark_bold_chip")
-                                )
-                                FilterChip(
-                                    selected = config.textShadow,
-                                    onClick = { onToggleShadow(!config.textShadow) },
-                                    label = { Text("Bayangan") },
-                                    modifier = Modifier.testTag("watermark_shadow_chip")
-                                )
-                                if (config.type != WatermarkType.TIMESTAMP) {
-                                    FilterChip(
-                                        selected = config.includeExifDateInText,
-                                        onClick = { onToggleIncludeExifDateInText(!config.includeExifDateInText) },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        },
-                                        label = { Text("+ Tanggal EXIF") },
-                                        modifier = Modifier.testTag("watermark_include_exif_chip")
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. EXIF Date & Time Stamp Settings (shown when TIMESTAMP mode OR + Tanggal EXIF is enabled)
-        AnimatedVisibility(
-            visible = config.enabled && (config.type == WatermarkType.TIMESTAMP || config.includeExifDateInText)
-        ) {
-            Card(
-                shape = cardShape,
-                border = cardBorder,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                        Column {
-                            Text("Tanggal & Waktu EXIF Watermark", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Format default dd mm yyyy • centang untuk bawaan kamera",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    ExifDateTimeSelectorSection(
-                        selectedSource = config.exifDateSource,
-                        customEpochMs = config.customExifEpochMs,
-                        detectedCameraExifDate = detectedCameraExifDate,
-                        testTagPrefix = "wm_exif",
-                        onSourceChange = onExifDateSourceChange,
-                        onCustomEpochChange = onCustomExifTimeChange
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Rounded.CameraAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Column {
-                                Text("Sertakan Info Kamera", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "Tambahkan model kamera, f-stop & ISO dari EXIF",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = config.includeCameraInfo,
-                            onCheckedChange = onToggleIncludeCameraInfo,
-                            modifier = Modifier.testTag("wm_include_camera_info_switch")
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Size, Opacity & Location Controls
-        AnimatedVisibility(visible = config.enabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Card(
-                    shape = cardShape,
-                    border = cardBorder,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Ukuran & Opasitas", style = MaterialTheme.typography.titleMedium)
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Ukuran Watermark", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = "${(config.sizePercent * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Slider(
-                            value = config.sizePercent,
-                            onValueChange = onSizeChange,
-                            valueRange = 0.05f..0.55f,
-                            modifier = Modifier.testTag("watermark_size_slider")
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Opacity,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text("Opasitas (Transparansi)", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Text(
-                                text = "${(config.opacity * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Slider(
-                            value = config.opacity,
-                            onValueChange = onOpacityChange,
-                            valueRange = 0.10f..1.0f,
-                            modifier = Modifier.testTag("watermark_opacity_slider")
-                        )
-
-                        AnimatedVisibility(visible = !config.tiled) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("Jarak dari Tepi", style = MaterialTheme.typography.titleSmall)
+                                    Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = "${(config.marginPercent * 100).roundToInt()}%",
+                                        text = tab.label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
                                 }
-                                Slider(
-                                    value = config.marginPercent,
-                                    onValueChange = onMarginChange,
-                                    valueRange = 0.01f..0.15f,
-                                    modifier = Modifier.testTag("watermark_margin_slider")
-                                )
                             }
                         }
                     }
                 }
 
+                // 4. Focused Sub-Tab Content Card (compact, minimal scroll!)
                 Card(
                     shape = cardShape,
                     border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val xPct = (config.positionX * 100).roundToInt()
-                        val yPct = (config.positionY * 100).roundToInt()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Lokasi Watermark", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (config.tiled) {
-                                        "Pola diagonal berulang di seluruh foto"
-                                    } else {
-                                        "Posisi: X $xPct% • Y $yPct%"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            FilterChip(
-                                selected = config.tiled,
-                                onClick = { onToggleTiled(!config.tiled) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.GridOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        when (activeSubTab) {
+                            WatermarkSubTab.CONTENT -> WatermarkContentSection(
+                                config = config,
+                                detectedCameraExifDate = detectedCameraExifDate,
+                                onTypeChange = onTypeChange,
+                                onTextChange = onTextChange,
+                                onTextColorChange = onTextColorChange,
+                                onPickLogo = onPickLogo,
+                                onToggleIncludeExifDateInText = onToggleIncludeExifDateInText,
+                                onExifDateSourceChange = onExifDateSourceChange,
+                                onCustomExifTimeChange = onCustomExifTimeChange,
+                                onToggleIncludeCameraInfo = onToggleIncludeCameraInfo
+                            )
+                            WatermarkSubTab.STYLE -> WatermarkStyleSection(
+                                config = config,
+                                onSizeChange = { next ->
+                                    val pct = (next * 100).roundToInt()
+                                    if (pct != (config.sizePercent * 100).roundToInt() && pct in setOf(12, 14, 15, 20)) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSizeChange(next)
                                 },
-                                label = { Text("Ubin") },
-                                modifier = Modifier.testTag("watermark_tiled_chip")
+                                onOpacityChange = { next ->
+                                    val pct = (next * 100).roundToInt()
+                                    if (pct != (config.opacity * 100).roundToInt() && pct in setOf(30, 50, 60, 65, 80)) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onOpacityChange(next)
+                                },
+                                onToggleBold = onToggleBold,
+                                onToggleReadableAuto = onToggleReadableAuto
+                            )
+                            WatermarkSubTab.POSITION -> WatermarkPositionSection(
+                                config = config,
+                                onPositionPresetXY = { x, y ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPositionPresetXY(x, y)
+                                },
+                                onMarginChange = onMarginChange,
+                                onToggleTiled = onToggleTiled
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
 
-                        AnimatedVisibility(visible = !config.tiled) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatermarkContentSection(
+    config: WatermarkConfig,
+    detectedCameraExifDate: String?,
+    onTypeChange: (WatermarkType) -> Unit,
+    onTextChange: (String) -> Unit,
+    onTextColorChange: (Int) -> Unit,
+    onPickLogo: () -> Unit,
+    onToggleIncludeExifDateInText: (Boolean) -> Unit,
+    onExifDateSourceChange: (ExifDateSource) -> Unit,
+    onCustomExifTimeChange: (Long) -> Unit,
+    onToggleIncludeCameraInfo: (Boolean) -> Unit
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        WatermarkType.entries.forEachIndexed { index, type ->
+            SegmentedButton(
+                selected = config.type == type,
+                onClick = { onTypeChange(type) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = WatermarkType.entries.size
+                ),
+                icon = {
+                    Icon(
+                        imageVector = when (type) {
+                            WatermarkType.TEXT -> Icons.Rounded.TextFields
+                            WatermarkType.IMAGE -> Icons.Rounded.Image
+                            WatermarkType.TIMESTAMP -> Icons.Rounded.Schedule
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                },
+                modifier = Modifier.testTag("watermark_type_${type.name.lowercase()}")
+            ) {
+                Text(
+                    text = type.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+
+    if (config.type == WatermarkType.TEXT) {
+        OutlinedTextField(
+            value = config.text,
+            onValueChange = onTextChange,
+            label = { Text("Teks Watermark") },
+            placeholder = { Text("Contoh: © Studio Kita") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("watermark_text_input")
+        )
+    }
+
+    if (config.type == WatermarkType.IMAGE) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center
+            ) {
+                if (config.imageUri != null) {
+                    AsyncImage(
+                        model = config.imageUri,
+                        contentDescription = "Logo watermark",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(48.dp).padding(4.dp)
+                    )
+                } else {
+                    Icon(
+                        Icons.Rounded.Image,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onPickLogo,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("pick_watermark_logo_button")
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = config.imageName ?: stringResource(R.string.pick_logo),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    if (config.type != WatermarkType.IMAGE) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Warna", style = MaterialTheme.typography.titleSmall)
+                if (config.type != WatermarkType.TIMESTAMP) {
+                    FilterChip(
+                        selected = config.includeExifDateInText,
+                        onClick = { onToggleIncludeExifDateInText(!config.includeExifDateInText) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(15.dp))
+                        },
+                        label = { Text("+ Tanggal EXIF", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("watermark_include_exif_chip")
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WatermarkColorSwatches.forEach { (argb, label) ->
+                    val isSelected = config.textColorArgb == argb
+                    val swatchColor = Color(argb)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (isSelected) 3.dp else 1.5.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape
+                            )
+                            .clickable { onTextColorChange(argb) }
+                            .testTag("watermark_color_$label"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = label,
+                                tint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    AnimatedVisibility(visible = config.type == WatermarkType.TIMESTAMP || config.includeExifDateInText) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            ExifDateTimeSelectorSection(
+                selectedSource = config.exifDateSource,
+                customEpochMs = config.customExifEpochMs,
+                detectedCameraExifDate = detectedCameraExifDate,
+                testTagPrefix = "wm_exif",
+                onSourceChange = onExifDateSourceChange,
+                onCustomEpochChange = onCustomExifTimeChange
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                    Column {
+                        Text("Sertakan Info Kamera", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "Tambahkan model kamera dari EXIF",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = config.includeCameraInfo,
+                    onCheckedChange = onToggleIncludeCameraInfo,
+                    modifier = Modifier.testTag("wm_include_camera_info_switch")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatermarkStyleSection(
+    config: WatermarkConfig,
+    onSizeChange: (Float) -> Unit,
+    onOpacityChange: (Float) -> Unit,
+    onToggleBold: (Boolean) -> Unit,
+    onToggleReadableAuto: (Boolean) -> Unit
+) {
+    val readableAuto = config.adaptiveContrast || config.textShadow
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Ukuran Watermark", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Ideal: 12–15% agar tetap elegan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "${(config.sizePercent * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Slider(
+            value = config.sizePercent,
+            onValueChange = onSizeChange,
+            valueRange = 0.05f..0.45f,
+            modifier = Modifier.testTag("watermark_size_slider")
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Opacity, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                Column {
+                    Text("Transparansi (Opasitas)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Ideal: 55–65% agar tidak menutupi foto",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = "${(config.opacity * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Slider(
+            value = config.opacity,
+            onValueChange = onOpacityChange,
+            valueRange = 0.15f..1.0f,
+            modifier = Modifier.testTag("watermark_opacity_slider")
+        )
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+    // Unified readability switch (replaces separate Shadow & Contrast confusion)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onToggleReadableAuto(!readableAuto) },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Column {
+                Text("Otomatis Terbaca", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    text = "Kontras adaptif + bayangan halus di latar terang/gelap",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Switch(
+            checked = readableAuto,
+            onCheckedChange = onToggleReadableAuto,
+            modifier = Modifier.testTag("watermark_readable_auto_switch")
+        )
+    }
+
+    if (config.type != WatermarkType.IMAGE) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start
+        ) {
+            FilterChip(
+                selected = config.textBold,
+                onClick = { onToggleBold(!config.textBold) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.FormatBold, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+                label = { Text("Teks Tebal") },
+                modifier = Modifier.testTag("watermark_bold_chip")
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatermarkPositionSection(
+    config: WatermarkConfig,
+    onPositionPresetXY: (Float, Float) -> Unit,
+    onMarginChange: (Float) -> Unit,
+    onToggleTiled: (Boolean) -> Unit
+) {
+    val xPct = (config.positionX * 100).roundToInt()
+    val yPct = (config.positionY * 100).roundToInt()
+
+    // Tile / Pattern switch
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onToggleTiled(!config.tiled) },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.GridOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Column {
+                Text("Pola Ubin Diagonal", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    text = "Ulangi watermark tipis di seluruh foto",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Switch(
+            checked = config.tiled,
+            onCheckedChange = onToggleTiled,
+            modifier = Modifier.testTag("watermark_tiled_switch")
+        )
+    }
+
+    AnimatedVisibility(visible = !config.tiled) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Grid 9 Titik Cepat", style = MaterialTheme.typography.titleSmall)
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "X $xPct% • Y $yPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // 3x3 visual placement grid (replaces cluttered X/Y sliders)
+            val labels = listOf(
+                listOf("Kiri Atas", "Tengah Atas", "Kanan Atas"),
+                listOf("Kiri", "Tengah", "Kanan"),
+                listOf("Kiri Bawah", "Tengah Bawah", "Kanan Bawah")
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (row in 0..2) {
+                    val targetY = row / 2f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (col in 0..2) {
+                            val targetX = col / 2f
+                            val isSelected = abs(config.positionX - targetX) < 0.08f &&
+                                abs(config.positionY - targetY) < 0.08f
+                            Surface(
+                                onClick = { onPositionPresetXY(targetX, targetY) },
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("wm_grid_${row}_$col")
                             ) {
-                                // Horizontal (X) Slider
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Geser Horizontal (Kiri ↔ Kanan)", style = MaterialTheme.typography.titleSmall)
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
                                     Text(
-                                        text = "$xPct%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Slider(
-                                    value = config.positionX,
-                                    onValueChange = onPositionXChange,
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.testTag("watermark_pos_x_slider")
-                                )
-
-                                // Vertical (Y) Slider
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Geser Vertikal (Atas ↕ Bawah)", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        text = "$yPct%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                Slider(
-                                    value = config.positionY,
-                                    onValueChange = onPositionYChange,
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.testTag("watermark_pos_y_slider")
-                                )
-
-                                // Quick snap buttons for fast positioning
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    FilterChip(
-                                        selected = xPct <= 5 && yPct >= 95,
-                                        onClick = { onPositionPresetXY(0f, 1f) },
-                                        label = { Text("Kiri Bawah", style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.weight(1f).testTag("wm_pos_bottom_left")
-                                    )
-                                    FilterChip(
-                                        selected = xPct in 45..55 && yPct in 45..55,
-                                        onClick = { onPositionPresetXY(0.5f, 0.5f) },
-                                        label = { Text("Tengah", style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.weight(1f).testTag("wm_pos_center")
-                                    )
-                                    FilterChip(
-                                        selected = xPct >= 95 && yPct >= 95,
-                                        onClick = { onPositionPresetXY(1f, 1f) },
-                                        label = { Text("Kanan Bawah", style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.weight(1f).testTag("wm_pos_bottom_right")
+                                        text = labels[row][col],
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Jarak dari Tepi (Margin Aman)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "${(config.marginPercent * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Slider(
+                    value = config.marginPercent,
+                    onValueChange = onMarginChange,
+                    valueRange = 0.01f..0.12f,
+                    modifier = Modifier.testTag("watermark_margin_slider")
+                )
             }
         }
     }

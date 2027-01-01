@@ -43,7 +43,9 @@ import com.example.model.SourcePhotoItem
 import com.example.model.StudioTab
 import com.example.model.WatermarkConfig
 import com.example.model.WatermarkPosition
+import com.example.model.WatermarkStylePreset
 import com.example.model.WatermarkType
+import com.example.model.WorkflowPreset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -985,6 +987,39 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateWatermarkTextColor(argb: Int) = updateWatermark { it.copy(textColorArgb = argb) }
     fun toggleWatermarkBold(bold: Boolean) = updateWatermark { it.copy(textBold = bold) }
     fun toggleWatermarkShadow(shadow: Boolean) = updateWatermark { it.copy(textShadow = shadow) }
+    fun toggleWatermarkAdaptiveContrast(enabled: Boolean) = updateWatermark { it.copy(adaptiveContrast = enabled) }
+    fun toggleSkipAlreadySmallFiles(enabled: Boolean) = updateCompression { it.copy(skipAlreadySmallFiles = enabled) }
+
+    fun applyWorkflowPreset(preset: WorkflowPreset) {
+        _uiState.update { state ->
+            val comp = state.compressionConfig.copy(
+                targetSizeEnabled = preset.targetKb != null,
+                targetSizeKb = preset.targetKb ?: state.compressionConfig.targetSizeKb,
+                dimensionMode = DimensionMode.MAX_BOUNDS,
+                maxWidthPx = preset.longestEdgePx,
+                maxHeightPx = preset.longestEdgePx,
+                quality = preset.quality,
+                format = preset.format,
+                stripGps = preset.stripGps
+            )
+            val wm = if (preset.enableWatermark || preset.enableExifDateWatermark) {
+                state.watermarkConfig.copy(
+                    enabled = true,
+                    includeExifDateInText = preset.enableExifDateWatermark,
+                    adaptiveContrast = true
+                )
+            } else {
+                state.watermarkConfig
+            }
+            state.copy(
+                compressionConfig = comp,
+                watermarkConfig = wm,
+                hasUnsavedChanges = true,
+                snackbarMessage = "Preset diterapkan: ${preset.title}"
+            )
+        }
+        scheduleLivePreview()
+    }
     fun updateWatermarkSize(sizePercent: Float) = updateWatermark {
         it.copy(sizePercent = sizePercent.coerceIn(0.05f, 0.55f))
     }
@@ -1006,6 +1041,38 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun updateWatermarkPositionXY(x: Float, y: Float) = updateWatermark {
         it.copy(positionX = x.coerceIn(0f, 1f), positionY = y.coerceIn(0f, 1f))
+    }
+    /** Updates drag position at 0ms without hitting DataStore or re-encoding JPEG mid-gesture. */
+    fun previewWatermarkPositionXY(x: Float, y: Float) {
+        _uiState.update { state ->
+            state.copy(
+                watermarkConfig = state.watermarkConfig.copy(
+                    positionX = x.coerceIn(0f, 1f),
+                    positionY = y.coerceIn(0f, 1f)
+                ),
+                hasUnsavedChanges = true
+            )
+        }
+    }
+    fun toggleWatermarkReadableAuto(enabled: Boolean) = updateWatermark {
+        it.copy(textShadow = enabled, adaptiveContrast = enabled)
+    }
+    fun applyWatermarkStylePreset(preset: WatermarkStylePreset) = updateWatermark { current ->
+        current.copy(
+            enabled = true,
+            type = preset.type,
+            sizePercent = preset.sizePercent,
+            opacity = preset.opacity,
+            marginPercent = preset.marginPercent,
+            positionX = preset.positionX,
+            positionY = preset.positionY,
+            tiled = preset.tiled,
+            textBold = preset.textBold,
+            textShadow = preset.readableAuto,
+            adaptiveContrast = preset.readableAuto,
+            includeExifDateInText = preset.includeExifDateInText,
+            textColorArgb = preset.textColorArgb
+        )
     }
     fun updateWatermarkMargin(marginPercent: Float) = updateWatermark {
         it.copy(marginPercent = marginPercent.coerceIn(0.01f, 0.15f))
@@ -1241,6 +1308,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             var totalOriginal = 0L
             var totalCompressed = 0L
             var failures = 0
+            var skippedSmallCount = 0
             var driveFolderLink: String? = null
             var driveUploadedSuccess = 0
             var driveUploadFailures = 0
@@ -1259,6 +1327,15 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                     queue.forEachIndexed { queueIdx, item ->
                         overallCompletedOps++
                         val frameNumber = queueIdx + 1
+                        val targetLimitBytes = activeCompConfig.targetSizeKb * 1024L
+                        if (!state.watermarkConfig.enabled &&
+                            activeCompConfig.targetSizeEnabled &&
+                            activeCompConfig.skipAlreadySmallFiles &&
+                            item.sizeBytes in 1L..targetLimitBytes
+                        ) {
+                            skippedSmallCount++
+                            return@forEachIndexed
+                        }
                         val phaseLabel = if (subFolderLabel != null) {
                             "Kompresi [$subFolderLabel] (${overallCompletedOps}/${totalOpsCount})"
                         } else {
@@ -1563,10 +1640,14 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
                         " • Upload Drive gagal ($driveUploadFailures)"
                     else -> ""
                 }
-                val summaryMsg = if (newResults.isNotEmpty()) {
-                    "${newResults.size} file disimpan$driveInfo • Hemat $savedPercent%"
-                } else {
-                    "Gagal memproses foto."
+                val skippedInfo = if (skippedSmallCount > 0) " • $skippedSmallCount dilewati (sudah kecil)" else ""
+                val summaryMsg = when {
+                    newResults.isNotEmpty() ->
+                        "${newResults.size} file disimpan$driveInfo$skippedInfo • Hemat $savedPercent%"
+                    skippedSmallCount > 0 ->
+                        "Semua foto ($skippedSmallCount) sudah ≤ ${state.compressionConfig.targetSizeKb} KB, tidak dikompres ulang."
+                    else ->
+                        "Gagal memproses foto."
                 }
 
                 // Catat sesi ke Riwayat Sesi Room (termasuk mode proses langsung)

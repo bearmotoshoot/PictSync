@@ -666,6 +666,21 @@ class ImageProcessor(private val context: Context) {
             }
         }
 
+        val outlinePaint = if (config.adaptiveContrast) {
+            val luminance = Color.red(config.textColorArgb) * 0.299 +
+                Color.green(config.textColorArgb) * 0.587 +
+                Color.blue(config.textColorArgb) * 0.114
+            val contrastOutlineColor = if (luminance > 128) Color.BLACK else Color.WHITE
+            Paint(paint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(2.5f, paint.textSize * 0.09f)
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+                color = Color.argb((alpha * 0.85f).roundToInt(), Color.red(contrastOutlineColor), Color.green(contrastOutlineColor), Color.blue(contrastOutlineColor))
+                clearShadowLayer()
+            }
+        } else null
+
         if (config.tiled) {
             val joined = lines.joinToString("  •  ")
             val textWidth = paint.measureText(joined)
@@ -680,6 +695,7 @@ class ImageProcessor(private val context: Context) {
             while (y < h * 1.5f) {
                 var x = -w * 0.4f + if (rowIdx % 2 == 1) stepX * 0.5f else 0f
                 while (x < w * 1.5f) {
+                    outlinePaint?.let { canvas.drawText(joined, x, y, it) }
                     canvas.drawText(joined, x, y, paint)
                     x += stepX
                 }
@@ -694,6 +710,8 @@ class ImageProcessor(private val context: Context) {
         val maxAllowedW = (w - margin * 2f).coerceAtLeast(32f)
         if (maxLineW > maxAllowedW) {
             paint.textSize = paint.textSize * (maxAllowedW / maxLineW)
+            outlinePaint?.textSize = paint.textSize
+            outlinePaint?.strokeWidth = max(2.5f, paint.textSize * 0.09f)
         }
 
         val fm = paint.fontMetrics
@@ -718,6 +736,7 @@ class ImageProcessor(private val context: Context) {
             val maxX = (w - lineW - margin).coerceAtLeast(minX)
             val x = minX + (maxX - minX) * posX
             val y = firstBaselineY + idx * lineHeight
+            outlinePaint?.let { canvas.drawText(line, x, y, it) }
             canvas.drawText(line, x, y, paint)
         }
     }
@@ -783,6 +802,19 @@ class ImageProcessor(private val context: Context) {
         val minTop = margin
         val maxTop = (h - drawH - margin).coerceAtLeast(minTop)
         val top = minTop + (maxTop - minTop) * posY
+
+        if (config.adaptiveContrast) {
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb((alpha * 0.35f).roundToInt(), 0, 0, 0)
+            }
+            val shadowRect = android.graphics.RectF(
+                left - 2f,
+                top - 2f,
+                left + drawW + 2f,
+                top + drawH + 2f
+            )
+            canvas.drawRoundRect(shadowRect, 6f, 6f, shadowPaint)
+        }
 
         val dst = Rect(
             left.roundToInt(),

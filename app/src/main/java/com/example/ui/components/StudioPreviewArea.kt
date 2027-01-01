@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,15 +53,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -235,6 +240,7 @@ private fun EmptyStudioCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SinglePhotoPreviewCard(
     photo: SourcePhotoItem,
@@ -247,6 +253,20 @@ private fun SinglePhotoPreviewCard(
     modifier: Modifier = Modifier
 ) {
     var showOriginal by remember { mutableStateOf(false) }
+    var zoomScale by remember(photo.id) { mutableFloatStateOf(1f) }
+    var zoomOffset by remember(photo.id) { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val nextScale = (zoomScale * zoomChange).coerceIn(1f, 3f)
+        zoomScale = nextScale
+        zoomOffset = if (nextScale > 1.01f) {
+            Offset(
+                x = (zoomOffset.x + panChange.x).coerceIn(-450f * (nextScale - 1f), 450f * (nextScale - 1f)),
+                y = (zoomOffset.y + panChange.y).coerceIn(-350f * (nextScale - 1f), 350f * (nextScale - 1f))
+            )
+        } else {
+            Offset.Zero
+        }
+    }
     val preview = uiState.previewState
     val previewBitmap = remember(preview.previewBytes) {
         preview.previewBytes?.let { bytes ->
@@ -270,8 +290,20 @@ private fun SinglePhotoPreviewCard(
                     .height(previewHeight)
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.background)
-                    .pointerInput(Unit) {
+                    .transformable(
+                        state = transformState,
+                        canPan = { zoomScale > 1.01f }
+                    )
+                    .pointerInput(photo.id) {
                         detectTapGestures(
+                            onDoubleTap = {
+                                if (zoomScale > 1.05f) {
+                                    zoomScale = 1f
+                                    zoomOffset = Offset.Zero
+                                } else {
+                                    zoomScale = 2.5f
+                                }
+                            },
                             onPress = {
                                 showOriginal = true
                                 tryAwaitRelease()
@@ -280,20 +312,54 @@ private fun SinglePhotoPreviewCard(
                         )
                     }
             ) {
+                val imageModifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = zoomScale,
+                        scaleY = zoomScale,
+                        translationX = zoomOffset.x,
+                        translationY = zoomOffset.y
+                    )
                 if (showOriginal || previewBitmap == null) {
                     AsyncImage(
                         model = photo.uri,
                         contentDescription = "Foto asli ${photo.displayName}",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = imageModifier
                     )
                 } else {
                     Image(
                         bitmap = previewBitmap,
                         contentDescription = "Pratinjau hasil kompresi ${photo.displayName}",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = imageModifier
                     )
+                }
+
+                if (zoomScale > 1.05f) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                zoomScale = 1f
+                                zoomOffset = Offset.Zero
+                            }
+                            .testTag("preview_reset_zoom_chip")
+                    ) {
+                        Text(
+                            text = "${"%.1f".format(zoomScale)}x • Reset",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
                 // Top Overlay Bar

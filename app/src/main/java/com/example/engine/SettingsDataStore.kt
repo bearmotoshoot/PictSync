@@ -62,6 +62,7 @@ class SettingsDataStore(private val context: Context) {
         val GOOGLE_DRIVE_FOLDER_NAME = stringPreferencesKey("google_drive_folder_name")
         val GOOGLE_DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("google_drive_account_email")
         val THEME_STYLE = stringPreferencesKey("theme_style")
+        val SKIP_ALREADY_SMALL = booleanPreferencesKey("skip_already_small")
 
         val WM_ENABLED = booleanPreferencesKey("wm_enabled")
         val WM_TYPE = stringPreferencesKey("wm_type")
@@ -69,6 +70,7 @@ class SettingsDataStore(private val context: Context) {
         val WM_COLOR = intPreferencesKey("wm_color")
         val WM_BOLD = booleanPreferencesKey("wm_bold")
         val WM_SHADOW = booleanPreferencesKey("wm_shadow")
+        val WM_ADAPTIVE_CONTRAST = booleanPreferencesKey("wm_adaptive_contrast")
         val WM_IMAGE_URI = stringPreferencesKey("wm_image_uri")
         val WM_IMAGE_NAME = stringPreferencesKey("wm_image_name")
         val WM_SIZE = floatPreferencesKey("wm_size")
@@ -126,7 +128,8 @@ class SettingsDataStore(private val context: Context) {
                 googleDriveFolderId = prefs[Keys.GOOGLE_DRIVE_FOLDER_ID]?.takeIf { it.isNotBlank() },
                 googleDriveFolderName = prefs[Keys.GOOGLE_DRIVE_FOLDER_NAME] ?: "PictSync Drive",
                 googleDriveAccountEmail = prefs[Keys.GOOGLE_DRIVE_ACCOUNT_EMAIL],
-                themeStyle = themeStyle
+                themeStyle = themeStyle,
+                skipAlreadySmallFiles = prefs[Keys.SKIP_ALREADY_SMALL] ?: false
             )
 
             val watermark = WatermarkConfig(
@@ -136,14 +139,15 @@ class SettingsDataStore(private val context: Context) {
                 textColorArgb = prefs[Keys.WM_COLOR] ?: 0xFFFFFFFF.toInt(),
                 textBold = prefs[Keys.WM_BOLD] ?: true,
                 textShadow = prefs[Keys.WM_SHADOW] ?: true,
+                adaptiveContrast = prefs[Keys.WM_ADAPTIVE_CONTRAST] ?: true,
                 imageUri = prefs[Keys.WM_IMAGE_URI]?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
                 imageName = prefs[Keys.WM_IMAGE_NAME],
-                sizePercent = prefs[Keys.WM_SIZE] ?: 0.18f,
-                opacity = prefs[Keys.WM_OPACITY] ?: 0.75f,
+                sizePercent = prefs[Keys.WM_SIZE] ?: 0.14f,
+                opacity = prefs[Keys.WM_OPACITY] ?: 0.62f,
                 position = wmPos,
                 positionX = prefs[Keys.WM_POS_X] ?: (wmPos.col / 2f),
                 positionY = prefs[Keys.WM_POS_Y] ?: (wmPos.row / 2f),
-                marginPercent = prefs[Keys.WM_MARGIN] ?: 0.04f,
+                marginPercent = prefs[Keys.WM_MARGIN] ?: 0.045f,
                 tiled = prefs[Keys.WM_TILED] ?: false,
                 includeExifDateInText = prefs[Keys.WM_INCLUDE_EXIF_IN_TEXT] ?: false,
                 exifDateSource = wmExifSource,
@@ -211,6 +215,7 @@ class SettingsDataStore(private val context: Context) {
             }
             prefs[Keys.GOOGLE_DRIVE_FOLDER_NAME] = config.googleDriveFolderName
             prefs[Keys.THEME_STYLE] = config.themeStyle.name
+            prefs[Keys.SKIP_ALREADY_SMALL] = config.skipAlreadySmallFiles
             if (config.googleDriveAccountEmail != null) {
                 prefs[Keys.GOOGLE_DRIVE_ACCOUNT_EMAIL] = config.googleDriveAccountEmail
             } else {
@@ -227,6 +232,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WM_COLOR] = config.textColorArgb
             prefs[Keys.WM_BOLD] = config.textBold
             prefs[Keys.WM_SHADOW] = config.textShadow
+            prefs[Keys.WM_ADAPTIVE_CONTRAST] = config.adaptiveContrast
             prefs[Keys.WM_IMAGE_URI] = config.imageUri?.toString() ?: ""
             if (config.imageName != null) {
                 prefs[Keys.WM_IMAGE_NAME] = config.imageName

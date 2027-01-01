@@ -119,7 +119,8 @@ data class CompressionConfig(
     val googleDriveFolderId: String? = null,
     val googleDriveFolderName: String = "PictSync Drive",
     val googleDriveAccountEmail: String? = null,
-    val themeStyle: AppThemeChoice = AppThemeChoice.MINIMAL_LIGHT
+    val themeStyle: AppThemeChoice = AppThemeChoice.MINIMAL_LIGHT,
+    val skipAlreadySmallFiles: Boolean = false
 )
 
 enum class QueueStatus(val wireName: String) {
@@ -200,14 +201,15 @@ data class WatermarkConfig(
     val textColorArgb: Int = 0xFFFFFFFF.toInt(),
     val textBold: Boolean = true,
     val textShadow: Boolean = true,
+    val adaptiveContrast: Boolean = true,
     val imageUri: Uri? = null,
     val imageName: String? = null,
-    val sizePercent: Float = 0.18f,
-    val opacity: Float = 0.75f,
+    val sizePercent: Float = 0.14f,
+    val opacity: Float = 0.62f,
     val position: WatermarkPosition = WatermarkPosition.BOTTOM_RIGHT,
     val positionX: Float = 1.0f,
     val positionY: Float = 1.0f,
-    val marginPercent: Float = 0.04f,
+    val marginPercent: Float = 0.045f,
     val tiled: Boolean = false,
     val includeExifDateInText: Boolean = false,
     val exifDateSource: ExifDateSource = ExifDateSource.CAMERA_ORIGINAL,
@@ -215,6 +217,168 @@ data class WatermarkConfig(
     val customExifEpochMs: Long = System.currentTimeMillis(),
     val includeCameraInfo: Boolean = false
 )
+
+data class WatermarkStylePreset(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val type: WatermarkType,
+    val sizePercent: Float,
+    val opacity: Float,
+    val marginPercent: Float,
+    val positionX: Float,
+    val positionY: Float,
+    val tiled: Boolean = false,
+    val textBold: Boolean = true,
+    val readableAuto: Boolean = true,
+    val includeExifDateInText: Boolean = false,
+    val textColorArgb: Int = 0xFFFFFFFF.toInt()
+)
+
+object StandardWatermarkStylePresets {
+    val presets = listOf(
+        WatermarkStylePreset(
+            id = "klasik_pojok",
+            title = "Klasik Pojok Halus",
+            subtitle = "Proporsional di kanan bawah, elegan & tidak menutupi subjek foto.",
+            badge = "14% • 60%",
+            type = WatermarkType.TEXT,
+            sizePercent = 0.14f,
+            opacity = 0.60f,
+            marginPercent = 0.045f,
+            positionX = 1.0f,
+            positionY = 1.0f,
+            tiled = false,
+            textBold = true,
+            readableAuto = true,
+            textColorArgb = 0xFFFFFFFF.toInt()
+        ),
+        WatermarkStylePreset(
+            id = "stempel_tanggal",
+            title = "Stempel Tanggal Kamera",
+            subtitle = "Tanggal pemotretan EXIF di kiri bawah dengan kontras otomatis tajam.",
+            badge = "EXIF • 80%",
+            type = WatermarkType.TIMESTAMP,
+            sizePercent = 0.15f,
+            opacity = 0.80f,
+            marginPercent = 0.045f,
+            positionX = 0.0f,
+            positionY = 1.0f,
+            tiled = false,
+            textBold = true,
+            readableAuto = true,
+            includeExifDateInText = true,
+            textColorArgb = 0xFFFFFFFF.toInt()
+        ),
+        WatermarkStylePreset(
+            id = "anti_maling_diagonal",
+            title = "Anti-Maling Diagonal Tipis",
+            subtitle = "Pola ubin berulang transparan untuk melindungi karya portofolio & katalog.",
+            badge = "Ubin • 28%",
+            type = WatermarkType.TEXT,
+            sizePercent = 0.16f,
+            opacity = 0.28f,
+            marginPercent = 0.04f,
+            positionX = 0.5f,
+            positionY = 0.5f,
+            tiled = true,
+            textBold = true,
+            readableAuto = false,
+            textColorArgb = 0xFFFFFFFF.toInt()
+        ),
+        WatermarkStylePreset(
+            id = "tengah_elegan",
+            title = "Tengah Elegan Transparan",
+            subtitle = "Tepat di tengah foto dengan opasitas lembut sebagai identitas hak cipta.",
+            badge = "Tengah • 42%",
+            type = WatermarkType.TEXT,
+            sizePercent = 0.22f,
+            opacity = 0.42f,
+            marginPercent = 0.045f,
+            positionX = 0.5f,
+            positionY = 0.5f,
+            tiled = false,
+            textBold = true,
+            readableAuto = true,
+            textColorArgb = 0xFFFFFFFF.toInt()
+        )
+    )
+}
+
+data class WorkflowPreset(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val targetKb: Int?,
+    val longestEdgePx: Int,
+    val quality: Int,
+    val format: OutputFormat = OutputFormat.JPEG,
+    val stripGps: Boolean = true,
+    val enableExifDateWatermark: Boolean = false,
+    val enableWatermark: Boolean = false
+)
+
+object StandardWorkflowPresets {
+    val presets = listOf(
+        WorkflowPreset(
+            id = "marketplace",
+            title = "Marketplace (Shopee / Tokopedia)",
+            subtitle = "Sisi terpanjang 1080px, batas ketat ≤ 300 KB, privasi toko tanpa koordinat GPS.",
+            badge = "1080p • ≤ 300 KB",
+            targetKb = 300,
+            longestEdgePx = 1080,
+            quality = 85,
+            format = OutputFormat.JPEG,
+            stripGps = true
+        ),
+        WorkflowPreset(
+            id = "instansi_dokumen",
+            title = "Syarat Dokumen & Instansi (CPNS / BUMN)",
+            subtitle = "Ukuran berkas di bawah 200 KB ketat, standar upload portal pendaftaran nasional.",
+            badge = "1280p • ≤ 200 KB",
+            targetKb = 200,
+            longestEdgePx = 1280,
+            quality = 80,
+            format = OutputFormat.JPEG,
+            stripGps = true
+        ),
+        WorkflowPreset(
+            id = "lapangan_proyek",
+            title = "Dokumentasi Lapangan & Proyek",
+            subtitle = "Resolusi 1600px jernih dengan cetak stempel tanggal & waktu pemotretan asli.",
+            badge = "1600p • Stempel EXIF",
+            targetKb = null,
+            longestEdgePx = 1600,
+            quality = 85,
+            format = OutputFormat.JPEG,
+            enableExifDateWatermark = true,
+            enableWatermark = true
+        ),
+        WorkflowPreset(
+            id = "portofolio_hd",
+            title = "Portofolio & Sosmed HD",
+            subtitle = "Full HD 1920px tajam, kompresi visual lossless 90% dengan hak cipta watermark.",
+            badge = "Full HD • 90%",
+            targetKb = null,
+            longestEdgePx = 1920,
+            quality = 90,
+            format = OutputFormat.JPEG,
+            enableWatermark = true
+        ),
+        WorkflowPreset(
+            id = "web_hemat",
+            title = "Hemat Web / Email / Chat",
+            subtitle = "Kompresi maksimal ≤ 150 KB, sangat cepat dikirim via email atau chat.",
+            badge = "1280p • ≤ 150 KB",
+            targetKb = 150,
+            longestEdgePx = 1280,
+            quality = 75,
+            format = OutputFormat.JPEG
+        )
+    )
+}
 
 data class SavedStudioPreset(
     val id: String,
