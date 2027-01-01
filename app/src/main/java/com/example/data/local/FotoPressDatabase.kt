@@ -22,7 +22,7 @@ abstract class FotoPressDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     FotoPressDatabase::class.java,
-                    "fotopress_queue.db"
+                    "pictsync_queue.db"
                 )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

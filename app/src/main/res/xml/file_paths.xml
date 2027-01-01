@@ -3,6 +3,6 @@
     <cache-path name="shared_images" path="compressed_preview/" />
     <cache-path name="export_queue" path="export_queue/" />
     <cache-path name="session_cache" path="." />
-    <files-path name="saved_images" path="FotoPress/" />
+    <files-path name="saved_images" path="PictSync/" />
     <external-files-path name="ext_pictures" path="Pictures/" />
 </paths>

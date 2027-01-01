@@ -456,14 +456,14 @@ class UploadQueueWorker(
     }
 
     companion object {
-        const val UNIQUE_WORK_NAME = "fotopress_upload_queue_work"
+        const val UNIQUE_WORK_NAME = "pictsync_upload_queue_work"
         const val KEY_SESSION_ID = "session_id"
         const val KEY_UPLOAD_ENABLED = "upload_enabled"
         const val KEY_WIFI_ONLY = "wifi_only"
         const val KEY_AUTO_DELETE_CACHE = "auto_delete_cache"
         const val KEY_RETRY_FAILED_ONLY = "retry_failed_only"
 
-        private const val CHANNEL_ID = "fotopress_queue_channel"
+        private const val CHANNEL_ID = "pictsync_queue_channel"
         private const val NOTIFICATION_ID = 4201
 
         fun enqueueSession(

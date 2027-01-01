@@ -29,7 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val Context.studioDataStore by preferencesDataStore(name = "fotopress_presets")
+private val Context.studioDataStore by preferencesDataStore(name = "pictsync_presets")
 
 data class StoredStudioPrefs(
     val compression: CompressionConfig,
