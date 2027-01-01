@@ -87,6 +87,7 @@ import com.example.model.StudioTab
 import com.example.ui.components.BatchProgressDialog
 import com.example.ui.components.CompressionControlsPanel
 import com.example.ui.components.GoogleDriveFolderPickerDialog
+import com.example.ui.components.PremiumButton
 import com.example.ui.components.ProcessActionChoiceDialog
 import com.example.ui.components.ResultsPanel
 import com.example.ui.components.SavePresetDialog
@@ -584,6 +585,8 @@ private fun StudioTopBar(
                     )
                 }
             }
+
+            PremiumButton()
 
             Spacer(Modifier.width(8.dp))
 
