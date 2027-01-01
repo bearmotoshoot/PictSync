@@ -23,7 +23,8 @@ object FormatUtils {
         return when {
             bytes < 1024L -> "$bytes B"
             bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-            else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+            bytes < 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+            else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
         }
     }
 
@@ -270,5 +271,46 @@ object FormatUtils {
             }
         }
         return rawIso.take(10)
+    }
+
+    fun resolveWatermarkTokens(
+        templateText: String,
+        metadata: ExifMetadata?,
+        exifDateFormatted: String?,
+        projectName: String? = null,
+        itemIndex: Int? = null,
+        itemTotal: Int? = null
+    ): String {
+        if (templateText.isBlank()) return ""
+        var resolved = templateText
+
+        val effectiveProject = projectName?.trim()?.ifBlank { "PictSync" } ?: "PictSync"
+        resolved = resolved.replace("{Proyek}", effectiveProject, ignoreCase = true)
+        resolved = resolved.replace("{Project}", effectiveProject, ignoreCase = true)
+
+        val effectiveDate = exifDateFormatted?.trim()?.ifBlank { "-" } ?: "-"
+        resolved = resolved.replace("{Tanggal}", effectiveDate, ignoreCase = true)
+        resolved = resolved.replace("{Date}", effectiveDate, ignoreCase = true)
+
+        val cameraLine = metadata?.let { formatWatermarkCameraLine(it) } ?: metadata?.cameraSummary ?: "Kamera"
+        resolved = resolved.replace("{Kamera}", cameraLine, ignoreCase = true)
+        resolved = resolved.replace("{Camera}", cameraLine, ignoreCase = true)
+
+        val seq = if (itemIndex != null) {
+            val idxStr = String.format(Locale.US, "%02d", itemIndex + 1)
+            if (itemTotal != null && itemTotal > 1) {
+                val totalStr = String.format(Locale.US, "%02d", itemTotal)
+                "#$idxStr/$totalStr"
+            } else {
+                "#$idxStr"
+            }
+        } else {
+            "#01"
+        }
+        resolved = resolved.replace("{#Urut}", seq, ignoreCase = true)
+        resolved = resolved.replace("{Urut}", seq, ignoreCase = true)
+        resolved = resolved.replace("{No}", seq, ignoreCase = true)
+
+        return resolved
     }
 }

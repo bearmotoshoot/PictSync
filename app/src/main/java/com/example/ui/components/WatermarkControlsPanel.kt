@@ -35,6 +35,10 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -43,6 +47,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.TextButton
+import com.example.model.LoopWatermarkAngle
+import com.example.model.LoopWatermarkDensity
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -130,6 +138,9 @@ fun WatermarkControlsPanel(
         onToggleShadow(enabled)
         onToggleAdaptiveContrast(enabled)
     },
+    onUpdateLoopDensity: (LoopWatermarkDensity) -> Unit = {},
+    onUpdateLoopAngle: (LoopWatermarkAngle) -> Unit = {},
+    onResetPosition: () -> Unit = { onPositionPresetXY(1.0f, 1.0f) },
     onOpenStylePresets: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -237,7 +248,8 @@ fun WatermarkControlsPanel(
                     onPrevBatchSample = onPrevBatchSample,
                     onNextBatchSample = onNextBatchSample,
                     onPreviewPositionXY = onPreviewPositionXY,
-                    onCommitPositionXY = onPositionPresetXY
+                    onCommitPositionXY = onPositionPresetXY,
+                    onResetPosition = onResetPosition
                 )
 
                 // 3. Compact 3 Sub-Tabs: Isi • Gaya • Posisi
@@ -342,7 +354,10 @@ fun WatermarkControlsPanel(
                                     onPositionPresetXY(x, y)
                                 },
                                 onMarginChange = onMarginChange,
-                                onToggleTiled = onToggleTiled
+                                onToggleTiled = onToggleTiled,
+                                onUpdateLoopDensity = onUpdateLoopDensity,
+                                onUpdateLoopAngle = onUpdateLoopAngle,
+                                onResetPosition = onResetPosition
                             )
                         }
                     }
@@ -399,17 +414,80 @@ private fun WatermarkContentSection(
     }
 
     if (config.type == WatermarkType.TEXT) {
-        OutlinedTextField(
-            value = config.text,
-            onValueChange = onTextChange,
-            label = { Text("Teks Watermark") },
-            placeholder = { Text("Contoh: © Studio Kita") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("watermark_text_input")
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = config.text,
+                onValueChange = onTextChange,
+                label = { Text("Teks Watermark") },
+                placeholder = { Text("Contoh: © Studio Kita") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("watermark_text_input")
+            )
+
+            // Template Proyek Siap Pakai
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Template Teks Proyek",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "Draf Proyek" to "[DRAF PROYEK - RAHASIA]",
+                        "Review Klien" to "REVIEW KLIEN • {Proyek}",
+                        "Hak Cipta" to "© {Proyek} • All Rights Reserved",
+                        "Portofolio" to "SAMPLE PORTFOLIO - NOT FOR SALE",
+                        "Format Proyek" to "PROYEK: {Proyek} • {#Urut}"
+                    ).forEach { (label, templateText) ->
+                        SuggestionChip(
+                            onClick = { onTextChange(templateText) },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("wm_project_template_${label.lowercase().replace(" ", "_")}")
+                        )
+                    }
+                }
+            }
+
+            // Smart Variable Tokens
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Sisipkan Tag Cerdas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "{Proyek}" to "Nama Folder/Proyek",
+                        "{Tanggal}" to "Tanggal EXIF",
+                        "{Kamera}" to "Model Kamera",
+                        "{#Urut}" to "Nomor Urut Foto"
+                    ).forEach { (token, _) ->
+                        AssistChip(
+                            onClick = {
+                                val newText = if (config.text.isBlank()) token else "${config.text} • $token"
+                                onTextChange(newText)
+                            },
+                            label = { Text("+ $token", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("wm_token_${token.removePrefix("{").removeSuffix("}").removePrefix("#").lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (config.type == WatermarkType.IMAGE) {
@@ -689,12 +767,15 @@ private fun WatermarkPositionSection(
     config: WatermarkConfig,
     onPositionPresetXY: (Float, Float) -> Unit,
     onMarginChange: (Float) -> Unit,
-    onToggleTiled: (Boolean) -> Unit
+    onToggleTiled: (Boolean) -> Unit,
+    onUpdateLoopDensity: (LoopWatermarkDensity) -> Unit = {},
+    onUpdateLoopAngle: (LoopWatermarkAngle) -> Unit = {},
+    onResetPosition: () -> Unit = { onPositionPresetXY(1.0f, 1.0f) }
 ) {
     val xPct = (config.positionX * 100).roundToInt()
     val yPct = (config.positionY * 100).roundToInt()
 
-    // Tile / Pattern switch
+    // Loop Watermark switch (default off, freely switchable)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -710,9 +791,9 @@ private fun WatermarkPositionSection(
         ) {
             Icon(Icons.Rounded.GridOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Column {
-                Text("Pola Ubin Diagonal", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text("Loop Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    text = "Ulangi watermark tipis di seluruh foto",
+                    text = "Ulangi watermark tipis berulang di seluruh permukaan foto",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -725,6 +806,58 @@ private fun WatermarkPositionSection(
         )
     }
 
+    AnimatedVisibility(visible = config.tiled) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            // Kerapatan Loop
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Kerapatan Pola", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    LoopWatermarkDensity.entries.forEachIndexed { index, density ->
+                        SegmentedButton(
+                            selected = config.loopDensity == density,
+                            onClick = { onUpdateLoopDensity(density) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = LoopWatermarkDensity.entries.size),
+                            modifier = Modifier.testTag("wm_loop_density_${density.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = density.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Sudut Loop
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Sudut Kemiringan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    LoopWatermarkAngle.entries.forEachIndexed { index, angle ->
+                        SegmentedButton(
+                            selected = config.loopAngle == angle,
+                            onClick = { onUpdateLoopAngle(angle) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = LoopWatermarkAngle.entries.size),
+                            modifier = Modifier.testTag("wm_loop_angle_${angle.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = angle.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     AnimatedVisibility(visible = !config.tiled) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -732,18 +865,28 @@ private fun WatermarkPositionSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Grid 9 Titik Cepat", style = MaterialTheme.typography.titleSmall)
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(8.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Grid 9 Titik Cepat", style = MaterialTheme.typography.titleSmall)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "X $xPct% • Y $yPct%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onResetPosition,
+                    modifier = Modifier.testTag("wm_reset_position_button")
                 ) {
-                    Text(
-                        text = "X $xPct% • Y $yPct%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             }
 

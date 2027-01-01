@@ -14,6 +14,8 @@ import com.example.model.CompressionConfig
 import com.example.model.DimensionMode
 import com.example.model.ExifDateFormat
 import com.example.model.ExifDateSource
+import com.example.model.LoopWatermarkAngle
+import com.example.model.LoopWatermarkDensity
 import com.example.model.OutputFolderInfo
 import com.example.model.OutputFormat
 import com.example.model.SaveDestination
@@ -80,6 +82,8 @@ class SettingsDataStore(private val context: Context) {
         val WM_POS_Y = floatPreferencesKey("wm_pos_y")
         val WM_MARGIN = floatPreferencesKey("wm_margin")
         val WM_TILED = booleanPreferencesKey("wm_tiled")
+        val WM_LOOP_DENSITY = stringPreferencesKey("wm_loop_density")
+        val WM_LOOP_ANGLE = stringPreferencesKey("wm_loop_angle")
         val WM_INCLUDE_EXIF_IN_TEXT = booleanPreferencesKey("wm_include_exif_in_text")
         val WM_EXIF_DATE_SOURCE = stringPreferencesKey("wm_exif_date_source")
         val WM_EXIF_DATE_FORMAT = stringPreferencesKey("wm_exif_date_format")
@@ -149,6 +153,8 @@ class SettingsDataStore(private val context: Context) {
                 positionY = prefs[Keys.WM_POS_Y] ?: (wmPos.row / 2f),
                 marginPercent = prefs[Keys.WM_MARGIN] ?: 0.045f,
                 tiled = prefs[Keys.WM_TILED] ?: false,
+                loopDensity = enumOrDefault(prefs[Keys.WM_LOOP_DENSITY], LoopWatermarkDensity.NORMAL),
+                loopAngle = enumOrDefault(prefs[Keys.WM_LOOP_ANGLE], LoopWatermarkAngle.DIAGONAL),
                 includeExifDateInText = prefs[Keys.WM_INCLUDE_EXIF_IN_TEXT] ?: false,
                 exifDateSource = wmExifSource,
                 exifDateFormat = wmExifFormat,
@@ -246,6 +252,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WM_POS_Y] = config.positionY
             prefs[Keys.WM_MARGIN] = config.marginPercent
             prefs[Keys.WM_TILED] = config.tiled
+            prefs[Keys.WM_LOOP_DENSITY] = config.loopDensity.name
+            prefs[Keys.WM_LOOP_ANGLE] = config.loopAngle.name
             prefs[Keys.WM_INCLUDE_EXIF_IN_TEXT] = config.includeExifDateInText
             prefs[Keys.WM_EXIF_DATE_SOURCE] = config.exifDateSource.name
             prefs[Keys.WM_EXIF_DATE_FORMAT] = config.exifDateFormat.name

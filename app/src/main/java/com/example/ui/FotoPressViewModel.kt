@@ -42,6 +42,8 @@ import com.example.model.SessionHistoryEntry
 import com.example.model.SourcePhotoItem
 import com.example.model.StudioTab
 import com.example.model.WatermarkConfig
+import com.example.model.LoopWatermarkAngle
+import com.example.model.LoopWatermarkDensity
 import com.example.model.WatermarkPosition
 import com.example.model.WatermarkStylePreset
 import com.example.model.WatermarkType
@@ -1067,17 +1069,30 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             positionX = preset.positionX,
             positionY = preset.positionY,
             tiled = preset.tiled,
+            loopDensity = preset.loopDensity,
+            loopAngle = preset.loopAngle,
             textBold = preset.textBold,
             textShadow = preset.readableAuto,
             adaptiveContrast = preset.readableAuto,
             includeExifDateInText = preset.includeExifDateInText,
-            textColorArgb = preset.textColorArgb
+            textColorArgb = preset.textColorArgb,
+            text = preset.customText ?: current.text
         )
     }
     fun updateWatermarkMargin(marginPercent: Float) = updateWatermark {
         it.copy(marginPercent = marginPercent.coerceIn(0.01f, 0.15f))
     }
     fun toggleWatermarkTiled(tiled: Boolean) = updateWatermark { it.copy(tiled = tiled) }
+    fun updateWatermarkLoopDensity(density: LoopWatermarkDensity) = updateWatermark { it.copy(loopDensity = density) }
+    fun updateWatermarkLoopAngle(angle: LoopWatermarkAngle) = updateWatermark { it.copy(loopAngle = angle) }
+    fun resetWatermarkPosition() = updateWatermark {
+        it.copy(
+            positionX = 1.0f,
+            positionY = 1.0f,
+            marginPercent = 0.045f,
+            position = WatermarkPosition.BOTTOM_RIGHT
+        )
+    }
 
     // Watermark EXIF date & time controls
     fun toggleIncludeExifDateInText(include: Boolean) = updateWatermark { it.copy(includeExifDateInText = include) }

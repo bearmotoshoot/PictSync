@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,21 +62,52 @@ class FotoPressUiTest {
         composeRule.onNodeWithTag("longest_edge_slider").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("longest_edge_input").performScrollTo().assertIsDisplayed()
 
-        // Switch to Watermark tab, enable watermark, verify live canvas, style presets button, 3 sub-tabs, auto-readable switch & 3x3 snap grid
+        // Switch to Watermark tab, enable watermark, verify live canvas, style presets button, aspect ratios, 3 sub-tabs, auto-readable switch & 3x3 snap grid
         composeRule.onNodeWithTag("tab_watermark").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("watermark_enabled_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("watermark_live_canvas").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_aspect_square").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("wm_aspect_story_9_16").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("wm_open_style_presets_button").performScrollTo().assertIsDisplayed()
+
+        // Content subtab: Verify project template & smart token chips
+        composeRule.onNodeWithTag("wm_subtab_content").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wm_project_template_draf_proyek").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("watermark_text_input").performScrollTo().assertTextContains("[DRAF PROYEK - RAHASIA]", substring = true)
+        composeRule.onNodeWithTag("wm_token_proyek").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("watermark_text_input").performScrollTo().assertTextContains("{Proyek}", substring = true)
+
+        // Style subtab: Verify readable auto switch
         composeRule.onNodeWithTag("wm_subtab_style").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("watermark_readable_auto_switch").performScrollTo().assertIsDisplayed()
+
+        // Position subtab: Grid 9 titik, reset button, and Loop Watermark controls
         composeRule.onNodeWithTag("wm_subtab_position").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("wm_grid_1_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("X 50% • Y 50%").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("wm_reset_position_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("X 100% • Y 100%").assertIsDisplayed()
+
+        // Verify Loop Watermark switch, subtitle, and loop density/angle controls
+        composeRule.onNodeWithText("Loop Watermark").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("watermark_tiled_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wm_loop_density_dense").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("wm_loop_angle_horizontal").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        // Toggle back off so position returns
+        composeRule.onNodeWithTag("watermark_tiled_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Verify date format selector chips were removed from Watermark
         assertTrue(composeRule.onAllNodesWithTag("wm_exif_format_classic_slash").fetchSemanticsNodes().isEmpty())

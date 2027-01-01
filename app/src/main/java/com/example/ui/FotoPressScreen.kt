@@ -782,6 +782,9 @@ private fun StudioTabContent(
                 onToggleIncludeCameraInfo = viewModel::toggleIncludeCameraInfo,
                 onToggleAdaptiveContrast = viewModel::toggleWatermarkAdaptiveContrast,
                 onToggleReadableAuto = viewModel::toggleWatermarkReadableAuto,
+                onUpdateLoopDensity = viewModel::updateWatermarkLoopDensity,
+                onUpdateLoopAngle = viewModel::updateWatermarkLoopAngle,
+                onResetPosition = viewModel::resetWatermarkPosition,
                 onOpenStylePresets = onOpenWatermarkStylePresets
             )
         }

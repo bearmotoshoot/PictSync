@@ -192,7 +192,8 @@ class ImageProcessor(private val context: Context) {
                     config = watermark,
                     logoBitmap = logoBitmap,
                     exifTimestampFormatted = wmTimestampFormatted,
-                    metadata = effectiveMetadata
+                    metadata = effectiveMetadata,
+                    projectName = compression.customFolderName
                 )
                 if (watermarked !== workingBitmap) {
                     workingBitmap.recycle()
@@ -535,7 +536,8 @@ class ImageProcessor(private val context: Context) {
         config: WatermarkConfig,
         logoBitmap: Bitmap?,
         exifTimestampFormatted: String,
-        metadata: ExifMetadata
+        metadata: ExifMetadata,
+        projectName: String? = null
     ): Bitmap {
         val mutable = if (source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
             source
@@ -552,12 +554,23 @@ class ImageProcessor(private val context: Context) {
 
         when (config.type) {
             WatermarkType.TEXT -> {
-                val baseText = config.text.trim()
+                val resolvedText = FormatUtils.resolveWatermarkTokens(
+                    templateText = config.text.trim(),
+                    metadata = metadata,
+                    exifDateFormatted = exifTimestampFormatted,
+                    projectName = projectName
+                )
                 val lines = buildList {
-                    if (baseText.isNotEmpty()) add(baseText)
-                    if (config.includeExifDateInText) add(exifTimestampFormatted)
+                    if (resolvedText.isNotEmpty()) add(resolvedText)
+                    // Anti-tumpuk: Only add separate date line if includeExifDateInText is on and not already included
+                    if (config.includeExifDateInText && !resolvedText.contains(exifTimestampFormatted, ignoreCase = true)) {
+                        add(exifTimestampFormatted)
+                    }
                     if (config.includeCameraInfo) {
-                        FormatUtils.formatWatermarkCameraLine(metadata)?.let { add(it) }
+                        val camLine = FormatUtils.formatWatermarkCameraLine(metadata)
+                        if (camLine != null && !resolvedText.contains(camLine, ignoreCase = true)) {
+                            add(camLine)
+                        }
                     }
                 }
                 if (lines.isNotEmpty()) {
@@ -682,14 +695,15 @@ class ImageProcessor(private val context: Context) {
         } else null
 
         if (config.tiled) {
+            val densityMultiplier = config.loopDensity.multiplier
             val joined = lines.joinToString("  •  ")
             val textWidth = paint.measureText(joined)
             val fm = paint.fontMetrics
             val textHeight = fm.descent - fm.ascent
-            val stepX = max(textWidth * 1.4f, w * 0.30f)
-            val stepY = max(textHeight * 3.0f, h * 0.22f)
+            val stepX = max(textWidth * 1.4f, w * 0.30f) * densityMultiplier
+            val stepY = max(textHeight * 3.0f, h * 0.22f) * densityMultiplier
             canvas.save()
-            canvas.rotate(-28f, w / 2f, h / 2f)
+            canvas.rotate(config.loopAngle.degrees, w / 2f, h / 2f)
             var y = -h * 0.4f
             var rowIdx = 0
             while (y < h * 1.5f) {
@@ -768,10 +782,11 @@ class ImageProcessor(private val context: Context) {
         }
 
         if (config.tiled) {
-            val stepX = max(drawW * 1.8f, w * 0.28f)
-            val stepY = max(drawH * 1.8f, h * 0.24f)
+            val densityMultiplier = config.loopDensity.multiplier
+            val stepX = max(drawW * 1.8f, w * 0.28f) * densityMultiplier
+            val stepY = max(drawH * 1.8f, h * 0.24f) * densityMultiplier
             canvas.save()
-            canvas.rotate(-25f, w / 2f, h / 2f)
+            canvas.rotate(config.loopAngle.degrees, w / 2f, h / 2f)
             var y = -h * 0.4f
             var rowIdx = 0
             while (y < h * 1.5f) {

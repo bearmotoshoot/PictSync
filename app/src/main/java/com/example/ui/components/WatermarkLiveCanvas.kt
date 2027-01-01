@@ -8,6 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +78,18 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+import androidx.compose.material.icons.rounded.Refresh
+import com.example.model.LoopWatermarkAngle
+import com.example.model.LoopWatermarkDensity
+
+enum class PreviewAspectPreset(val label: String, val ratio: Float?, val desc: String) {
+    ORIGINAL("Asli", null, "Sesuai foto"),
+    SQUARE("1:1", 1f, "Persegi"),
+    PORTRAIT_4_5("4:5", 4f / 5f, "Potret IG"),
+    STORY_9_16("9:16", 9f / 16f, "Story / Reels"),
+    LANDSCAPE_16_9("16:9", 16f / 9f, "Lanskap")
+}
+
 @Composable
 fun WatermarkLiveCanvas(
     config: WatermarkConfig,
@@ -87,17 +101,22 @@ fun WatermarkLiveCanvas(
     onNextBatchSample: () -> Unit,
     onPreviewPositionXY: (Float, Float) -> Unit,
     onCommitPositionXY: (Float, Float) -> Unit,
+    onResetPosition: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    var selectedAspect by remember { mutableStateOf(PreviewAspectPreset.ORIGINAL) }
 
     val photoAspect = remember(previewPhoto) {
         if (previewPhoto != null && previewPhoto.width > 0 && previewPhoto.height > 0) {
-            (previewPhoto.width.toFloat() / previewPhoto.height.toFloat()).coerceIn(0.8f, 1.75f)
+            (previewPhoto.width.toFloat() / previewPhoto.height.toFloat()).coerceIn(0.6f, 1.85f)
         } else {
             4f / 3f
         }
+    }
+    val effectiveAspect = remember(selectedAspect, photoAspect) {
+        selectedAspect.ratio ?: photoAspect
     }
 
     val currentPosX by rememberUpdatedState(config.positionX)
@@ -122,7 +141,9 @@ fun WatermarkLiveCanvas(
         config.exifDateSource,
         config.customExifEpochMs,
         detectedCameraExifDate,
-        previewPhoto
+        previewPhoto,
+        batchIndex,
+        batchCount
     ) {
         val sampleDateMs = FormatUtils.resolveExifTimestampMs(
             source = config.exifDateSource,
@@ -132,16 +153,33 @@ fun WatermarkLiveCanvas(
         )
         val dateLabel = FormatUtils.formatTimestampForDisplay(sampleDateMs, ExifDateFormat.DATE_ONLY)
         val camLabel = previewPhoto?.exifMetadata?.cameraSummary
+        val effectiveMetadata = previewPhoto?.exifMetadata ?: com.example.model.ExifMetadata(dateTimeOriginal = detectedCameraExifDate)
+
         when (config.type) {
             WatermarkType.TIMESTAMP -> buildList {
                 add(dateLabel)
                 if (config.includeCameraInfo && !camLabel.isNullOrBlank()) add(camLabel)
             }.joinToString("\n")
-            WatermarkType.TEXT -> buildList {
-                add(config.text.ifBlank { "© PictSync" })
-                if (config.includeExifDateInText) add(dateLabel)
-                if (config.includeCameraInfo && !camLabel.isNullOrBlank()) add(camLabel)
-            }.joinToString("\n")
+            WatermarkType.TEXT -> {
+                val resolved = FormatUtils.resolveWatermarkTokens(
+                    templateText = config.text.ifBlank { "© PictSync" },
+                    metadata = effectiveMetadata,
+                    exifDateFormatted = dateLabel,
+                    projectName = null,
+                    itemIndex = batchIndex,
+                    itemTotal = batchCount
+                )
+                buildList {
+                    add(resolved)
+                    // Anti-tumpuk: Only add separate date line if not already embedded in resolved text
+                    if (config.includeExifDateInText && !resolved.contains(dateLabel, ignoreCase = true)) {
+                        add(dateLabel)
+                    }
+                    if (config.includeCameraInfo && !camLabel.isNullOrBlank() && !resolved.contains(camLabel, ignoreCase = true)) {
+                        add(camLabel)
+                    }
+                }.joinToString("\n")
+            }
             WatermarkType.IMAGE -> ""
         }
     }
@@ -151,22 +189,113 @@ fun WatermarkLiveCanvas(
         if (textColor.luminance() > 0.5f) Color.Black else Color.White
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            width = if (isDragging) 1.5.dp else 1.dp,
-            color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("watermark_live_canvas")
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BoxWithConstraints(
+        // Aspect ratio switcher row + Reset button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Rasio:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(end = 2.dp)
+                )
+                PreviewAspectPreset.entries.forEach { preset ->
+                    val isSelected = selectedAspect == preset
+                    Surface(
+                        onClick = { selectedAspect = preset },
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .testTag("wm_aspect_${preset.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!config.tiled) {
+                Surface(
+                    onClick = {
+                        onResetPosition()
+                        onCommitPositionXY(1.0f, 1.0f)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .testTag("wm_canvas_reset_position_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Reset posisi",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(
+                width = if (isDragging) 1.5.dp else 1.dp,
+                color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            ),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("watermark_live_canvas")
+        ) {
+            BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 210.dp, max = 288.dp)
-                .aspectRatio(photoAspect, matchHeightConstraintsFirst = true)
+                .aspectRatio(effectiveAspect, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFF1A2230))
                 .pointerInput(Unit) {
@@ -237,12 +366,7 @@ fun WatermarkLiveCanvas(
             }
 
             // Center guide lines while dragging near center
-            AnimatedVisibility(
-                visible = isDragging && (snapCenterX || snapCenterY),
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize()
-            ) {
+            if (isDragging && (snapCenterX || snapCenterY)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
                     if (snapCenterX) {
@@ -277,7 +401,7 @@ fun WatermarkLiveCanvas(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { rotationZ = -26f }
+                            .graphicsLayer { rotationZ = config.loopAngle.degrees }
                             .alpha(config.opacity.coerceIn(0.1f, 1f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -287,11 +411,21 @@ fun WatermarkLiveCanvas(
                             displayText.replace("\n", " • ")
                         }
                         val repeated = "$patternLine    •    $patternLine    •    $patternLine"
+                        val repeatCount = when (config.loopDensity) {
+                            LoopWatermarkDensity.SPARSE -> 3
+                            LoopWatermarkDensity.NORMAL -> 5
+                            LoopWatermarkDensity.DENSE -> 8
+                        }
+                        val rowSpacing = when (config.loopDensity) {
+                            LoopWatermarkDensity.SPARSE -> 34.dp
+                            LoopWatermarkDensity.NORMAL -> 22.dp
+                            LoopWatermarkDensity.DENSE -> 12.dp
+                        }
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(26.dp),
+                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            repeat(5) {
+                            repeat(repeatCount) {
                                 Text(
                                     text = repeated,
                                     color = textColor,
@@ -410,7 +544,7 @@ fun WatermarkLiveCanvas(
                     Text(
                         text = when {
                             !config.enabled -> "Watermark nonaktif"
-                            config.tiled -> "LIVE • Pola Ubin Diagonal"
+                            config.tiled -> "LIVE • Loop Watermark"
                             else -> "LIVE • Seret watermark"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -485,6 +619,7 @@ fun WatermarkLiveCanvas(
             }
         }
     }
+}
 }
 
 @Composable

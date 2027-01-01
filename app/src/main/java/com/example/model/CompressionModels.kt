@@ -194,6 +194,17 @@ data class DriveFileItem(
     val webViewLink: String? = null
 )
 
+enum class LoopWatermarkDensity(val label: String, val multiplier: Float) {
+    SPARSE("Renggang", 1.55f),
+    NORMAL("Sedang", 1.0f),
+    DENSE("Rapat", 0.72f)
+}
+
+enum class LoopWatermarkAngle(val label: String, val degrees: Float) {
+    DIAGONAL("Miring (-28°)", -28f),
+    HORIZONTAL("Datar (0°)", 0f)
+}
+
 data class WatermarkConfig(
     val enabled: Boolean = false,
     val type: WatermarkType = WatermarkType.TEXT,
@@ -211,6 +222,8 @@ data class WatermarkConfig(
     val positionY: Float = 1.0f,
     val marginPercent: Float = 0.045f,
     val tiled: Boolean = false,
+    val loopDensity: LoopWatermarkDensity = LoopWatermarkDensity.NORMAL,
+    val loopAngle: LoopWatermarkAngle = LoopWatermarkAngle.DIAGONAL,
     val includeExifDateInText: Boolean = false,
     val exifDateSource: ExifDateSource = ExifDateSource.CAMERA_ORIGINAL,
     val exifDateFormat: ExifDateFormat = ExifDateFormat.DATE_ONLY,
@@ -230,10 +243,13 @@ data class WatermarkStylePreset(
     val positionX: Float,
     val positionY: Float,
     val tiled: Boolean = false,
+    val loopDensity: LoopWatermarkDensity = LoopWatermarkDensity.NORMAL,
+    val loopAngle: LoopWatermarkAngle = LoopWatermarkAngle.DIAGONAL,
     val textBold: Boolean = true,
     val readableAuto: Boolean = true,
     val includeExifDateInText: Boolean = false,
-    val textColorArgb: Int = 0xFFFFFFFF.toInt()
+    val textColorArgb: Int = 0xFFFFFFFF.toInt(),
+    val customText: String? = null
 )
 
 object StandardWatermarkStylePresets {
@@ -242,7 +258,7 @@ object StandardWatermarkStylePresets {
             id = "klasik_pojok",
             title = "Klasik Pojok Halus",
             subtitle = "Proporsional di kanan bawah, elegan & tidak menutupi subjek foto.",
-            badge = "14% • 60%",
+            badge = "Pojok • 14%",
             type = WatermarkType.TEXT,
             sizePercent = 0.14f,
             opacity = 0.60f,
@@ -252,6 +268,42 @@ object StandardWatermarkStylePresets {
             tiled = false,
             textBold = true,
             readableAuto = true,
+            textColorArgb = 0xFFFFFFFF.toInt()
+        ),
+        WatermarkStylePreset(
+            id = "draf_proyek",
+            title = "Draf Review Proyek",
+            subtitle = "Status proyek besar di tengah foto untuk draf awal persetujuan klien.",
+            badge = "Proyek • 36%",
+            type = WatermarkType.TEXT,
+            sizePercent = 0.20f,
+            opacity = 0.38f,
+            marginPercent = 0.045f,
+            positionX = 0.5f,
+            positionY = 0.5f,
+            tiled = false,
+            textBold = true,
+            readableAuto = true,
+            customText = "[DRAF PROYEK - RAHASIA]",
+            textColorArgb = 0xFFFFFFFF.toInt()
+        ),
+        WatermarkStylePreset(
+            id = "anti_maling_diagonal",
+            title = "Loop Watermark Tipis",
+            subtitle = "Pola loop berulang transparan di seluruh foto untuk proteksi karya & portofolio.",
+            badge = "Loop • 28%",
+            type = WatermarkType.TEXT,
+            sizePercent = 0.16f,
+            opacity = 0.28f,
+            marginPercent = 0.04f,
+            positionX = 0.5f,
+            positionY = 0.5f,
+            tiled = true,
+            loopDensity = LoopWatermarkDensity.NORMAL,
+            loopAngle = LoopWatermarkAngle.DIAGONAL,
+            textBold = true,
+            readableAuto = false,
+            customText = "{Proyek} • PREVIEW ONLY",
             textColorArgb = 0xFFFFFFFF.toInt()
         ),
         WatermarkStylePreset(
@@ -269,22 +321,6 @@ object StandardWatermarkStylePresets {
             textBold = true,
             readableAuto = true,
             includeExifDateInText = true,
-            textColorArgb = 0xFFFFFFFF.toInt()
-        ),
-        WatermarkStylePreset(
-            id = "anti_maling_diagonal",
-            title = "Anti-Maling Diagonal Tipis",
-            subtitle = "Pola ubin berulang transparan untuk melindungi karya portofolio & katalog.",
-            badge = "Ubin • 28%",
-            type = WatermarkType.TEXT,
-            sizePercent = 0.16f,
-            opacity = 0.28f,
-            marginPercent = 0.04f,
-            positionX = 0.5f,
-            positionY = 0.5f,
-            tiled = true,
-            textBold = true,
-            readableAuto = false,
             textColorArgb = 0xFFFFFFFF.toInt()
         ),
         WatermarkStylePreset(

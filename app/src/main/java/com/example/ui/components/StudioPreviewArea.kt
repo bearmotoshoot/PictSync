@@ -634,12 +634,12 @@ private fun BatchQueuePreviewCard(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(if (compact) 90.dp else 100.dp)
+                            .size(if (compact) 76.dp else 92.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.background)
                             .pointerInput(Unit) {
@@ -679,6 +679,8 @@ private fun BatchQueuePreviewCard(
                                 text = if (showOriginalSample) "ASLI #${activeIdx + 1}" else "LIVE #${activeIdx + 1}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
@@ -686,11 +688,11 @@ private fun BatchQueuePreviewCard(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.FolderOpen,
@@ -701,6 +703,7 @@ private fun BatchQueuePreviewCard(
                             Text(
                                 text = uiState.batchFolderName ?: "Folder Terpilih",
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -708,7 +711,9 @@ private fun BatchQueuePreviewCard(
                         Text(
                             text = "$totalCount foto • ${FormatUtils.formatBytes(uiState.totalBatchOriginalBytes)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (preview.estimatedSizeBytes > 0L && activeSamplePhoto != null) {
                             val savings = FormatUtils.calculateSavingsPercent(activeSamplePhoto.sizeBytes, preview.estimatedSizeBytes)
@@ -721,56 +726,87 @@ private fun BatchQueuePreviewCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-
-                        // Switcher sampel foto + aksi folder/foto dengan target sentuh >= 48.dp
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = onPickFolder,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
-                                    .testTag("batch_repick_folder_button")
-                            ) {
-                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Folder", style = MaterialTheme.typography.labelSmall)
-                            }
-                            OutlinedButton(
-                                onClick = onPickSinglePhoto,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
-                                    .testTag("batch_switch_photo_button")
-                            ) {
-                                Icon(Icons.Rounded.Photo, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Foto", style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (uiState.batchSourceTreeUri != null) {
-                                FilterChip(
-                                    selected = uiState.includeSubfolders,
-                                    onClick = { onToggleSubfolders(!uiState.includeSubfolders) },
-                                    label = { Text("Sub", style = MaterialTheme.typography.labelSmall) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("include_subfolders_chip")
-                                )
-                            }
-                        }
                     }
 
                     IconButton(
                         onClick = onClearSelection,
-                        modifier = Modifier.testTag("clear_batch_button")
+                        modifier = Modifier
+                            .align(Alignment.Top)
+                            .testTag("clear_batch_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Bersihkan pilihan folder", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Bersihkan pilihan folder",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Full-width action row so Folder, Foto, and Subfolder never squish or wrap vertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onPickFolder,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
+                            .testTag("batch_repick_folder_button")
+                    ) {
+                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Folder",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onPickSinglePhoto,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
+                            .testTag("batch_switch_photo_button")
+                    ) {
+                        Icon(Icons.Rounded.Photo, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Foto",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (uiState.batchSourceTreeUri != null) {
+                        FilterChip(
+                            selected = uiState.includeSubfolders,
+                            onClick = { onToggleSubfolders(!uiState.includeSubfolders) },
+                            label = {
+                                Text(
+                                    text = "Subfolder",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("include_subfolders_chip")
+                        )
                     }
                 }
 
@@ -804,14 +840,14 @@ private fun BatchQueuePreviewCard(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Sampel #${activeIdx + 1} / $totalCount • ${activeSamplePhoto.displayName}",
+                                    text = "#${activeIdx + 1}/$totalCount • ${activeSamplePhoto.displayName}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Tahan pratinjau untuk bandingkan foto Asli",
+                                    text = "Tahan foto untuk lihat Asli",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
