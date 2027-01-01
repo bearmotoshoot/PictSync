@@ -588,7 +588,7 @@ private fun StudioTopBar(
 
             PremiumButton()
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(2.dp))
 
             Surface(
                 color = if (hasUnsavedChanges) {
@@ -610,7 +610,7 @@ private fun StudioTopBar(
                     .testTag("topbar_save_settings_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -627,12 +627,6 @@ private fun StudioTopBar(
                         contentDescription = "Simpan pengaturan",
                         tint = if (hasUnsavedChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Simpan",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (hasUnsavedChanges) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

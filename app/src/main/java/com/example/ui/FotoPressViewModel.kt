@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.components.LicenseManager
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -136,6 +137,7 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
     private var cachedLogoBitmap: Bitmap? = null
 
     init {
+        LicenseManager.load(application)
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { settingsDataStore.loadPrefs() }
             val initialLink = saved.compression.googleDriveFolderId?.takeIf { it.isNotBlank() }
@@ -868,6 +870,10 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(snackbarMessage = "Pilih foto atau folder terlebih dahulu.") }
             return
         }
+        LicenseManager.blockReason(queue.size, state.watermarkConfig, background = true)?.let { reason ->
+            _uiState.update { it.copy(snackbarMessage = reason) }
+            return
+        }
         if (uploadToDrive && state.compressionConfig.googleDriveAccountEmail.isNullOrBlank()) {
             _uiState.update { it.copy(snackbarMessage = "Hubungkan akun Google Drive terlebih dahulu.") }
             return
@@ -1309,6 +1315,10 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             ProcessingMode.BATCH -> state.batchPhotos
         }
         if (rawQueue.isEmpty()) return
+        LicenseManager.blockReason(rawQueue.size, state.watermarkConfig, background = false)?.let { reason ->
+            _uiState.update { it.copy(snackbarMessage = reason) }
+            return
+        }
         val queue = rawQueue.sortedWith(
             compareBy<SourcePhotoItem>(
                 { FormatUtils.buildBurstSortKey(it.exifMetadata.dateTimeOriginal, it.exifMetadata.subSecTimeOriginal, it.lastModifiedMs).first },
