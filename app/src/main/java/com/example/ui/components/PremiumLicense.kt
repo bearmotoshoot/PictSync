@@ -5,7 +5,25 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -98,6 +116,64 @@ object LicenseManager {
 }
 
 @Composable
+private fun QrisSection() {
+    val context = LocalContext.current
+    var zoom by remember { mutableStateOf(false) }
+    val saveQr = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png")
+    ) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                context.resources.openRawResource(R.drawable.qris).use { input ->
+                    context.contentResolver.openOutputStream(uri)!!.use { input.copyTo(it) }
+                }
+            }.isSuccess
+            Toast.makeText(context, if (saved) "QRIS tersimpan" else "Gagal menyimpan QRIS", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            painter = painterResource(R.drawable.qris),
+            contentDescription = "QRIS BEAR MOTOSHOOT, ketuk untuk memperbesar",
+            modifier = Modifier.width(180.dp).clickable { zoom = true }
+        )
+        Row {
+            TextButton(onClick = { zoom = true }) { Text("Perbesar") }
+            TextButton(onClick = { saveQr.launch("QRIS-PictSync.png") }) { Text("Unduh QR") }
+        }
+    }
+
+    if (zoom) Dialog(
+        onDismissRequest = { zoom = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        val gesture = rememberTransformableState { zoomChange, pan, _ ->
+            scale = (scale * zoomChange).coerceIn(1f, 4f)
+            offset = if (scale == 1f) Offset.Zero else offset + pan
+        }
+        Surface(Modifier.fillMaxSize(), color = Color.White) {
+            Box(Modifier.fillMaxSize().clipToBounds().transformable(gesture), contentAlignment = Alignment.Center) {
+                Image(
+                    painter = painterResource(R.drawable.qris),
+                    contentDescription = "QRIS BEAR MOTOSHOOT",
+                    modifier = Modifier.fillMaxWidth().graphicsLayer(
+                        scaleX = scale, scaleY = scale,
+                        translationX = offset.x, translationY = offset.y
+                    )
+                )
+                TextButton(
+                    onClick = { zoom = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                ) { Text("Tutup") }
+            }
+        }
+    }
+}
+
+@Composable
 fun PremiumButton() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -144,11 +220,7 @@ fun PremiumButton() {
                         singleLine = true
                     )
                     Text("Harga Premium Rp35.000. Bayar lewat QRIS a.n. BEAR MOTOSHOOT, lalu isi nama dan konfirmasi ke admin.")
-                    Image(
-                        painter = painterResource(R.drawable.qris),
-                        contentDescription = "QRIS BEAR MOTOSHOOT",
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    QrisSection()
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
