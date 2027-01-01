@@ -1,5 +1,6 @@
 package com.example.worker
 
+import com.example.ui.components.LicenseManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -69,6 +70,9 @@ class UploadQueueWorker(
             wifiOnlyUpload = wifiOnly,
             autoDeleteCacheAfterUpload = autoDeleteCache
         )
+        // Lapisan kedua: antrean lama atau retry tidak boleh lolos tanpa lisensi
+        LicenseManager.load(applicationContext)
+        if (!LicenseManager.isPremium) return@withContext Result.failure()
         val wmConfig = prefs.watermark
 
         val allItems = queueRepository.getSessionItems(sessionId)
