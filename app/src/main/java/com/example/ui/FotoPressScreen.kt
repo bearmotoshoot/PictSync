@@ -532,7 +532,7 @@ private fun StudioTopBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_pictsync_fg_1798748598202),
+                        painter = painterResource(id = R.drawable.logo_header),
                         contentDescription = "Ikon aplikasi PictSync",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
