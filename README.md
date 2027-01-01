@@ -1,3 +1,4 @@
+<meta name="google-site-verification" content="kKY3M0srbchrDgVpKIk-HcJEq1AHq6J9v5tY80V4Jao" />
 # PictSync
 
 **PictSync** adalah aplikasi Android (Kotlin & Jetpack Compose) untuk kompresi foto satuan maupun *batch folder*, pemberian watermark interaktif secara lokal di perangkat, manajemen metadata EXIF, dan sinkronisasi otomatis ke Google Drive.
