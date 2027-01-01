@@ -5,12 +5,20 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,8 +27,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-private const val LICENSE_URL = "https://pictsync-auth.beruang.workers.dev/verify"
-private const val BUY_URL = "" // contoh: https://wa.me/62xxxxxxxxxx
+private const val BASE_URL = "https://pictsync-auth.beruang.workers.dev"
+private const val LICENSE_URL = "$BASE_URL/verify"
+private const val WA_NUMBER = "6285157983822"
 
 object LicenseManager {
     private val client = OkHttpClient()
@@ -34,6 +43,37 @@ object LicenseManager {
     }
 
     fun savedKey(c: Context): String? = prefs(c).getString("key", null)
+
+    private fun deviceId(c: Context): String =
+        Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID)
+
+    private fun post(url: String, body: JSONObject): JSONObject =
+        client.newCall(
+            Request.Builder().url(url)
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        ).execute().use { JSONObject(it.body?.string().orEmpty()) }
+
+    /** Buat pesanan, hasilnya kode pesanan. */
+    suspend fun order(c: Context, name: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = post("$BASE_URL/order", JSONObject().put("device_id", deviceId(c)).put("buyer_name", name))
+            if (!json.getBoolean("success")) error(json.optString("message"))
+            prefs(c).edit().putBoolean("ordered", true).apply()
+            json.getString("order_code")
+        }
+    }
+
+    /** Jika pesanan sudah disetujui, ambil key lalu aktifkan otomatis. */
+    suspend fun checkOrder(c: Context) {
+        if (isPremium || !prefs(c).getBoolean("ordered", false)) return
+        val key = withContext(Dispatchers.IO) {
+            runCatching {
+                val json = post("$BASE_URL/order/status", JSONObject().put("device_id", deviceId(c)))
+                if (json.isNull("license_key")) null else json.getString("license_key")
+            }.getOrNull()
+        } ?: return
+        verify(c, key)
+    }
 
     /** check = true: cek ulang saja, Worker tidak boleh mengikat perangkat baru. */
     suspend fun verify(c: Context, key: String, check: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
@@ -65,10 +105,20 @@ fun PremiumButton() {
     var key by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         LicenseManager.load(context)
         LicenseManager.savedKey(context)?.let { LicenseManager.verify(context, it, check = true) }
+        LicenseManager.checkOrder(context)
+    }
+
+    // Selama dialog terbuka, cek persetujuan tiap 10 detik
+    LaunchedEffect(open) {
+        while (open && !LicenseManager.isPremium) {
+            LicenseManager.checkOrder(context)
+            delay(10_000)
+        }
     }
 
     TextButton(onClick = { open = true }) {
@@ -79,7 +129,10 @@ fun PremiumButton() {
         onDismissRequest = { open = false },
         title = { Text("PictSync Premium") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (LicenseManager.isPremium) {
                     Text("Semua fitur sudah terbuka.")
                 } else {
@@ -90,9 +143,34 @@ fun PremiumButton() {
                         label = { Text("License key") },
                         singleLine = true
                     )
-                    if (BUY_URL.isNotEmpty()) TextButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BUY_URL)))
-                    }) { Text("Beli lisensi") }
+                    Text("Harga Premium Rp35.000. Bayar lewat QRIS a.n. BEAR MOTOSHOOT, lalu isi nama dan konfirmasi ke admin.")
+                    Image(
+                        painter = painterResource(R.drawable.qris),
+                        contentDescription = "QRIS BEAR MOTOSHOOT",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Nama Anda") },
+                        singleLine = true
+                    )
+                    Button(
+                        enabled = !busy && name.isNotBlank(),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                LicenseManager.order(context, name.trim()).onSuccess { code ->
+                                    message = "Menunggu persetujuan admin. Premium aktif otomatis."
+                                    val text = Uri.encode("Halo admin, saya ${name.trim()} sudah bayar PictSync Premium Rp35.000. Kode pesanan: $code")
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$WA_NUMBER?text=$text")))
+                                    }
+                                }.onFailure { message = it.message ?: "Gagal terhubung" }
+                                busy = false
+                            }
+                        }
+                    ) { Text("Sudah bayar, konfirmasi via WhatsApp") }
                 }
                 if (message.isNotEmpty()) Text(message)
             }
