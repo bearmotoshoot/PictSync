@@ -422,30 +422,6 @@ fun CompressionControlsPanel(
                                 }
                             }
 
-                            // Preset chips for popular longest edge resolutions
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                val edgePresets = listOf(
-                                    1080 to "1080p Sosmed",
-                                    1280 to "1280p Standar",
-                                    1600 to "1600p Blog",
-                                    1920 to "1920p Full HD",
-                                    2048 to "2K Web",
-                                    2560 to "2.5K QHD",
-                                    3840 to "4K UHD"
-                                )
-                                edgePresets.forEach { (px, label) ->
-                                    FilterChip(
-                                        selected = config.maxWidthPx == px && config.maxHeightPx == px,
-                                        onClick = { onMaxDimensionsChange(px, px) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.testTag("edge_preset_$px")
-                                    )
-                                }
-                            }
-
                             // Slider (480px to 3840px)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val keyEdges = remember { setOf(1080, 1280, 1600, 1920, 2048, 2560, 3840) }

@@ -78,6 +78,20 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.hypot
+import kotlin.math.max
 import androidx.compose.material.icons.rounded.Refresh
 import com.example.model.LoopWatermarkAngle
 import com.example.model.LoopWatermarkDensity
@@ -106,7 +120,36 @@ fun WatermarkLiveCanvas(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val context = LocalContext.current
     var selectedAspect by remember { mutableStateOf(PreviewAspectPreset.ORIGINAL) }
+
+    val loopLogoBitmap by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = config.imageUri,
+        key2 = config.tiled,
+        key3 = config.type
+    ) {
+        value = if (config.tiled && config.type == WatermarkType.IMAGE && config.imageUri != null) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = config.imageUri
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    }
+                    val maxDim = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                    var sample = 1
+                    while (maxDim / sample > 256) sample *= 2
+                    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    context.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, decodeOpts)
+                    }
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+    }
 
     val photoAspect = remember(previewPhoto) {
         if (previewPhoto != null && previewPhoto.width > 0 && previewPhoto.height > 0) {
@@ -398,44 +441,183 @@ fun WatermarkLiveCanvas(
                 val isMono = config.type == WatermarkType.TIMESTAMP
 
                 if (config.tiled) {
-                    Box(
+                    val alphaInt = (config.opacity.coerceIn(0.10f, 1.0f) * 255f).roundToInt()
+                    val patternLine = if (config.type == WatermarkType.IMAGE) {
+                        "LOGO"
+                    } else {
+                        displayText.replace("\n", "  •  ")
+                    }
+                    val angleDeg = config.loopAngleDegrees.coerceIn(-90f, 90f)
+                    val spacingX = config.loopSpacingX.coerceIn(0.45f, 2.2f)
+                    val spacingY = config.loopSpacingY.coerceIn(0.45f, 2.2f)
+                    val useStagger = config.loopStagger
+
+                    Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { rotationZ = config.loopAngle.degrees }
-                            .alpha(config.opacity.coerceIn(0.1f, 1f)),
-                        contentAlignment = Alignment.Center
+                            .clipToBounds()
+                            .testTag("wm_loop_full_canvas")
                     ) {
-                        val patternLine = if (config.type == WatermarkType.IMAGE) {
-                            "LOGO"
-                        } else {
-                            displayText.replace("\n", " • ")
-                        }
-                        val repeated = "$patternLine    •    $patternLine    •    $patternLine"
-                        val repeatCount = when (config.loopDensity) {
-                            LoopWatermarkDensity.SPARSE -> 3
-                            LoopWatermarkDensity.NORMAL -> 5
-                            LoopWatermarkDensity.DENSE -> 8
-                        }
-                        val rowSpacing = when (config.loopDensity) {
-                            LoopWatermarkDensity.SPARSE -> 34.dp
-                            LoopWatermarkDensity.NORMAL -> 22.dp
-                            LoopWatermarkDensity.DENSE -> 12.dp
-                        }
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            repeat(repeatCount) {
-                                Text(
-                                    text = repeated,
-                                    color = textColor,
-                                    fontSize = (baseFontSizeSp.value * 0.78f).sp,
-                                    fontWeight = if (config.textBold) FontWeight.Bold else FontWeight.Normal,
-                                    fontFamily = if (isMono) FontFamily.Monospace else FontFamily.SansSerif,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                        val w = size.width
+                        val h = size.height
+                        if (w <= 1f || h <= 1f) return@Canvas
+                        val minSide = min(w, h)
+                        val diag = hypot(w.toDouble(), h.toDouble()).toFloat()
+                        val halfSpan = diag * 0.5f
+
+                        drawIntoCanvas { canvas ->
+                            val native = canvas.nativeCanvas
+                            native.save()
+                            native.rotate(angleDeg, w / 2f, h / 2f)
+
+                            if (config.type == WatermarkType.IMAGE) {
+                                val targetMaxLogoSide = max(20f, minSide * config.sizePercent.coerceIn(0.05f, 0.55f))
+                                val bmp = loopLogoBitmap
+                                val logoAspect = if (bmp != null && bmp.height > 0) {
+                                    bmp.width.toFloat() / bmp.height.toFloat()
+                                } else {
+                                    1f
+                                }
+                                val drawW: Float
+                                val drawH: Float
+                                if (logoAspect >= 1f) {
+                                    drawW = targetMaxLogoSide
+                                    drawH = targetMaxLogoSide / logoAspect
+                                } else {
+                                    drawH = targetMaxLogoSide
+                                    drawW = targetMaxLogoSide * logoAspect
+                                }
+                                val stepX = ((drawW + max(drawW * 0.45f, minSide * 0.08f)) * spacingX)
+                                    .coerceAtLeast(max(drawW * 0.65f, 24f))
+                                val stepY = ((drawH + max(drawH * 0.45f, minSide * 0.08f)) * spacingY)
+                                    .coerceAtLeast(max(drawH * 0.65f, 24f))
+                                val startY = h / 2f - halfSpan - drawH
+                                val endY = h / 2f + halfSpan + drawH
+                                val startXBase = w / 2f - halfSpan - drawW
+                                val endX = w / 2f + halfSpan + drawW
+
+                                val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                                    alpha = alphaInt
+                                }
+                                val badgeBgPaint = if (bmp == null) {
+                                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = android.graphics.Color.argb((alphaInt * 0.35f).roundToInt(), 255, 255, 255)
+                                    }
+                                } else null
+                                val badgeTextPaint = if (bmp == null) {
+                                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = android.graphics.Color.argb(alphaInt, 255, 255, 255)
+                                        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                                        textSize = max(12f, drawH * 0.34f)
+                                        textAlign = Paint.Align.CENTER
+                                    }
+                                } else null
+
+                                var y = startY
+                                var rowIdx = 0
+                                var drawn = 0
+                                val maxTiles = 600
+                                while (y <= endY && drawn < maxTiles) {
+                                    val staggerOffset = if (useStagger && rowIdx % 2 == 1) stepX * 0.5f - stepX else 0f
+                                    var x = startXBase + staggerOffset
+                                    while (x <= endX && drawn < maxTiles) {
+                                        if (bmp != null) {
+                                            val dst = Rect(
+                                                x.roundToInt(),
+                                                y.roundToInt(),
+                                                (x + drawW).roundToInt(),
+                                                (y + drawH).roundToInt()
+                                            )
+                                            native.drawBitmap(bmp, null, dst, imgPaint)
+                                        } else {
+                                            val rect = android.graphics.RectF(x, y, x + drawW, y + drawH)
+                                            badgeBgPaint?.let { native.drawRoundRect(rect, 8f, 8f, it) }
+                                            badgeTextPaint?.let {
+                                                val textY = y + drawH / 2f - (it.ascent() + it.descent()) / 2f
+                                                native.drawText("LOGO", x + drawW / 2f, textY, it)
+                                            }
+                                        }
+                                        x += stepX
+                                        drawn++
+                                    }
+                                    y += stepY
+                                    rowIdx++
+                                }
+                            } else {
+                                val r = android.graphics.Color.red(config.textColorArgb)
+                                val g = android.graphics.Color.green(config.textColorArgb)
+                                val b = android.graphics.Color.blue(config.textColorArgb)
+                                val lum = r * 0.299 + g * 0.587 + b * 0.114
+                                val contrastBase = if (lum > 128) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                                val paintTextSize = max(12f, minSide * config.sizePercent * 0.34f)
+                                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = android.graphics.Color.argb(alphaInt, r, g, b)
+                                    typeface = Typeface.create(
+                                        if (isMono) Typeface.MONOSPACE else Typeface.SANS_SERIF,
+                                        if (config.textBold) Typeface.BOLD else Typeface.NORMAL
+                                    )
+                                    textSize = paintTextSize
+                                    if (config.textShadow && !config.adaptiveContrast) {
+                                        setShadowLayer(
+                                            max(2f, paintTextSize * 0.09f),
+                                            max(1f, paintTextSize * 0.04f),
+                                            max(1f, paintTextSize * 0.04f),
+                                            android.graphics.Color.argb(
+                                                (alphaInt * 0.72f).roundToInt(),
+                                                android.graphics.Color.red(contrastBase),
+                                                android.graphics.Color.green(contrastBase),
+                                                android.graphics.Color.blue(contrastBase)
+                                            )
+                                        )
+                                    }
+                                }
+                                val strokePaint = if (config.adaptiveContrast) {
+                                    Paint(fillPaint).apply {
+                                        style = Paint.Style.STROKE
+                                        strokeWidth = max(2f, paintTextSize * 0.09f)
+                                        strokeJoin = Paint.Join.ROUND
+                                        strokeCap = Paint.Cap.ROUND
+                                        color = android.graphics.Color.argb(
+                                            (alphaInt * 0.85f).roundToInt(),
+                                            android.graphics.Color.red(contrastBase),
+                                            android.graphics.Color.green(contrastBase),
+                                            android.graphics.Color.blue(contrastBase)
+                                        )
+                                        clearShadowLayer()
+                                    }
+                                } else null
+
+                                val textWidth = fillPaint.measureText(patternLine).coerceAtLeast(16f)
+                                val fm = fillPaint.fontMetrics
+                                val textHeight = (fm.descent - fm.ascent).coerceAtLeast(14f)
+                                val stepX = ((textWidth + max(paintTextSize * 1.4f, minSide * 0.08f)) * spacingX)
+                                    .coerceAtLeast(max(textWidth * 0.6f, 24f))
+                                val stepY = (max(textHeight * 1.9f, minSide * 0.14f) * spacingY)
+                                    .coerceAtLeast(max(textHeight * 1.05f, 20f))
+                                val startY = h / 2f - halfSpan - textHeight
+                                val endY = h / 2f + halfSpan + textHeight
+                                val startXBase = w / 2f - halfSpan - textWidth
+                                val endX = w / 2f + halfSpan + textWidth
+
+                                var y = startY
+                                var rowIdx = 0
+                                var drawn = 0
+                                val maxTiles = 600
+                                while (y <= endY && drawn < maxTiles) {
+                                    val staggerOffset = if (useStagger && rowIdx % 2 == 1) stepX * 0.5f - stepX else 0f
+                                    var x = startXBase + staggerOffset
+                                    while (x <= endX && drawn < maxTiles) {
+                                        strokePaint?.let { native.drawText(patternLine, x, y, it) }
+                                        native.drawText(patternLine, x, y, fillPaint)
+                                        x += stepX
+                                        drawn++
+                                    }
+                                    y += stepY
+                                    rowIdx++
+                                }
                             }
+
+                            native.restore()
                         }
                     }
                 } else {
@@ -544,7 +726,7 @@ fun WatermarkLiveCanvas(
                     Text(
                         text = when {
                             !config.enabled -> "Watermark nonaktif"
-                            config.tiled -> "LIVE • Loop Watermark"
+                            config.tiled -> "LIVE • Loop Full (${config.loopAngleDegrees.roundToInt()}°)"
                             else -> "LIVE • Seret watermark"
                         },
                         style = MaterialTheme.typography.labelSmall,

@@ -784,6 +784,11 @@ private fun StudioTabContent(
                 onToggleReadableAuto = viewModel::toggleWatermarkReadableAuto,
                 onUpdateLoopDensity = viewModel::updateWatermarkLoopDensity,
                 onUpdateLoopAngle = viewModel::updateWatermarkLoopAngle,
+                onUpdateLoopAngleDegrees = viewModel::updateWatermarkLoopAngleDegrees,
+                onUpdateLoopSpacingX = viewModel::updateWatermarkLoopSpacingX,
+                onUpdateLoopSpacingY = viewModel::updateWatermarkLoopSpacingY,
+                onToggleLoopStagger = viewModel::toggleWatermarkLoopStagger,
+                onResetLoopSettings = viewModel::resetWatermarkLoopSettings,
                 onResetPosition = viewModel::resetWatermarkPosition,
                 onOpenStylePresets = onOpenWatermarkStylePresets
             )

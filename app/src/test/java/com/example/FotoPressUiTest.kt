@@ -58,7 +58,10 @@ class FotoPressUiTest {
         composeRule.onNodeWithText("Target ≤ 150 KB").assertIsDisplayed()
         composeRule.onNodeWithTag("skip_already_small_switch").performScrollTo().assertIsDisplayed()
 
-        // Verify longest edge controls on Compression tab
+        // Verify longest edge slider & manual input remain while 1080p..4K preset chips were removed
+        assertTrue(composeRule.onAllNodesWithTag("edge_preset_1080").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("edge_preset_1920").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("edge_preset_3840").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("longest_edge_slider").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("longest_edge_input").performScrollTo().assertIsDisplayed()
 
@@ -98,12 +101,19 @@ class FotoPressUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("X 100% • Y 100%").assertIsDisplayed()
 
-        // Verify Loop Watermark switch, subtitle, and loop density/angle controls
+        // Verify Loop Watermark switch, full-screen canvas, and custom loop controls
         composeRule.onNodeWithText("Loop Watermark").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("watermark_tiled_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wm_loop_full_canvas").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("wm_loop_density_dense").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("wm_loop_angle_horizontal").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("wm_loop_angle_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_loop_size_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_loop_spacing_x_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_loop_spacing_y_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_loop_stagger_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("wm_loop_reset_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         // Toggle back off so position returns
         composeRule.onNodeWithTag("watermark_tiled_switch").performScrollTo().performClick()

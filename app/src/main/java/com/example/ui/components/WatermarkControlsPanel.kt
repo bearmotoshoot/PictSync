@@ -140,6 +140,11 @@ fun WatermarkControlsPanel(
     },
     onUpdateLoopDensity: (LoopWatermarkDensity) -> Unit = {},
     onUpdateLoopAngle: (LoopWatermarkAngle) -> Unit = {},
+    onUpdateLoopAngleDegrees: (Float) -> Unit = {},
+    onUpdateLoopSpacingX: (Float) -> Unit = {},
+    onUpdateLoopSpacingY: (Float) -> Unit = {},
+    onToggleLoopStagger: (Boolean) -> Unit = {},
+    onResetLoopSettings: () -> Unit = {},
     onResetPosition: () -> Unit = { onPositionPresetXY(1.0f, 1.0f) },
     onOpenStylePresets: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -355,8 +360,14 @@ fun WatermarkControlsPanel(
                                 },
                                 onMarginChange = onMarginChange,
                                 onToggleTiled = onToggleTiled,
+                                onSizeChange = onSizeChange,
                                 onUpdateLoopDensity = onUpdateLoopDensity,
                                 onUpdateLoopAngle = onUpdateLoopAngle,
+                                onUpdateLoopAngleDegrees = onUpdateLoopAngleDegrees,
+                                onUpdateLoopSpacingX = onUpdateLoopSpacingX,
+                                onUpdateLoopSpacingY = onUpdateLoopSpacingY,
+                                onToggleLoopStagger = onToggleLoopStagger,
+                                onResetLoopSettings = onResetLoopSettings,
                                 onResetPosition = onResetPosition
                             )
                         }
@@ -768,8 +779,14 @@ private fun WatermarkPositionSection(
     onPositionPresetXY: (Float, Float) -> Unit,
     onMarginChange: (Float) -> Unit,
     onToggleTiled: (Boolean) -> Unit,
+    onSizeChange: (Float) -> Unit = {},
     onUpdateLoopDensity: (LoopWatermarkDensity) -> Unit = {},
     onUpdateLoopAngle: (LoopWatermarkAngle) -> Unit = {},
+    onUpdateLoopAngleDegrees: (Float) -> Unit = {},
+    onUpdateLoopSpacingX: (Float) -> Unit = {},
+    onUpdateLoopSpacingY: (Float) -> Unit = {},
+    onToggleLoopStagger: (Boolean) -> Unit = {},
+    onResetLoopSettings: () -> Unit = {},
     onResetPosition: () -> Unit = { onPositionPresetXY(1.0f, 1.0f) }
 ) {
     val xPct = (config.positionX * 100).roundToInt()
@@ -793,7 +810,7 @@ private fun WatermarkPositionSection(
             Column {
                 Text("Loop Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    text = "Ulangi watermark tipis berulang di seluruh permukaan foto",
+                    text = "Tutup penuh 1 layar dari ujung ke ujung dengan pola custom",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -807,16 +824,43 @@ private fun WatermarkPositionSection(
     }
 
     AnimatedVisibility(visible = config.tiled) {
+        val spacingXPct = (config.loopSpacingX * 100).roundToInt()
+        val spacingYPct = (config.loopSpacingY * 100).roundToInt()
+        val angleDegInt = config.loopAngleDegrees.roundToInt()
+        val sizePct = (config.sizePercent * 100).roundToInt()
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            // Kerapatan Loop
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Pengaturan Pola Full Layar",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(
+                    onClick = onResetLoopSettings,
+                    modifier = Modifier.testTag("wm_loop_reset_button")
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset Pola", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Preset cepat Kerapatan Loop
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Kerapatan Pola", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text("Kerapatan Cepat", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     LoopWatermarkDensity.entries.forEachIndexed { index, density ->
+                        val isDensityMatched = abs(config.loopSpacingX - density.multiplier) < 0.04f &&
+                            abs(config.loopSpacingY - density.multiplier) < 0.04f
                         SegmentedButton(
-                            selected = config.loopDensity == density,
+                            selected = isDensityMatched,
                             onClick = { onUpdateLoopDensity(density) },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = LoopWatermarkDensity.entries.size),
                             modifier = Modifier.testTag("wm_loop_density_${density.name.lowercase()}")
@@ -833,13 +877,14 @@ private fun WatermarkPositionSection(
                 }
             }
 
-            // Sudut Loop
+            // Preset cepat Sudut Loop
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Sudut Kemiringan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text("Arah Sudut Cepat", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     LoopWatermarkAngle.entries.forEachIndexed { index, angle ->
+                        val isAngleMatched = abs(config.loopAngleDegrees - angle.degrees) < 1f
                         SegmentedButton(
-                            selected = config.loopAngle == angle,
+                            selected = isAngleMatched,
                             onClick = { onUpdateLoopAngle(angle) },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = LoopWatermarkAngle.entries.size),
                             modifier = Modifier.testTag("wm_loop_angle_${angle.name.lowercase()}")
@@ -854,6 +899,128 @@ private fun WatermarkPositionSection(
                         }
                     }
                 }
+            }
+
+            // Slider Sudut Kemiringan Custom (-90° .. +90°)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sudut Kemiringan Custom", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "${angleDegInt}°",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = config.loopAngleDegrees.coerceIn(-90f, 90f),
+                    onValueChange = { onUpdateLoopAngleDegrees(it.roundToInt().toFloat()) },
+                    valueRange = -90f..90f,
+                    modifier = Modifier.testTag("wm_loop_angle_slider")
+                )
+            }
+
+            // Slider Ukuran Pola (sinkron dengan sizePercent)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Ukuran Pola Loop", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "$sizePct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = config.sizePercent.coerceIn(0.05f, 0.45f),
+                    onValueChange = onSizeChange,
+                    valueRange = 0.05f..0.45f,
+                    modifier = Modifier.testTag("wm_loop_size_slider")
+                )
+            }
+
+            // Slider Jarak Samping (Horizontal)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Jarak Samping (Horizontal)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "$spacingXPct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Slider(
+                    value = config.loopSpacingX.coerceIn(0.45f, 2.2f),
+                    onValueChange = { raw ->
+                        val snapped = (raw * 20f).roundToInt() / 20f
+                        onUpdateLoopSpacingX(snapped)
+                    },
+                    valueRange = 0.45f..2.2f,
+                    modifier = Modifier.testTag("wm_loop_spacing_x_slider")
+                )
+            }
+
+            // Slider Jarak Baris (Vertikal)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Jarak Baris (Vertikal)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "$spacingYPct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Slider(
+                    value = config.loopSpacingY.coerceIn(0.45f, 2.2f),
+                    onValueChange = { raw ->
+                        val snapped = (raw * 20f).roundToInt() / 20f
+                        onUpdateLoopSpacingY(snapped)
+                    },
+                    valueRange = 0.45f..2.2f,
+                    modifier = Modifier.testTag("wm_loop_spacing_y_slider")
+                )
+            }
+
+            // Toggle Pola Selang-Seling (Bata)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onToggleLoopStagger(!config.loopStagger) },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Pola Selang-Seling (Bata)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Geser baris genap agar sebaran lebih rapat & merata",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = config.loopStagger,
+                    onCheckedChange = onToggleLoopStagger,
+                    modifier = Modifier.testTag("wm_loop_stagger_switch")
+                )
             }
         }
     }

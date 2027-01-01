@@ -1071,6 +1071,10 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
             tiled = preset.tiled,
             loopDensity = preset.loopDensity,
             loopAngle = preset.loopAngle,
+            loopAngleDegrees = preset.loopAngle.degrees,
+            loopSpacingX = preset.loopDensity.multiplier,
+            loopSpacingY = preset.loopDensity.multiplier,
+            loopStagger = true,
             textBold = preset.textBold,
             textShadow = preset.readableAuto,
             adaptiveContrast = preset.readableAuto,
@@ -1083,8 +1087,47 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         it.copy(marginPercent = marginPercent.coerceIn(0.01f, 0.15f))
     }
     fun toggleWatermarkTiled(tiled: Boolean) = updateWatermark { it.copy(tiled = tiled) }
-    fun updateWatermarkLoopDensity(density: LoopWatermarkDensity) = updateWatermark { it.copy(loopDensity = density) }
-    fun updateWatermarkLoopAngle(angle: LoopWatermarkAngle) = updateWatermark { it.copy(loopAngle = angle) }
+    fun updateWatermarkLoopDensity(density: LoopWatermarkDensity) = updateWatermark {
+        it.copy(
+            loopDensity = density,
+            loopSpacingX = density.multiplier,
+            loopSpacingY = density.multiplier
+        )
+    }
+    fun updateWatermarkLoopAngle(angle: LoopWatermarkAngle) = updateWatermark {
+        it.copy(
+            loopAngle = angle,
+            loopAngleDegrees = angle.degrees
+        )
+    }
+    fun updateWatermarkLoopAngleDegrees(degrees: Float) = updateWatermark {
+        val clamped = degrees.coerceIn(-90f, 90f)
+        val matched = when {
+            kotlin.math.abs(clamped - LoopWatermarkAngle.DIAGONAL.degrees) < 1f -> LoopWatermarkAngle.DIAGONAL
+            kotlin.math.abs(clamped - LoopWatermarkAngle.HORIZONTAL.degrees) < 1f -> LoopWatermarkAngle.HORIZONTAL
+            else -> it.loopAngle
+        }
+        it.copy(loopAngle = matched, loopAngleDegrees = clamped)
+    }
+    fun updateWatermarkLoopSpacingX(spacingX: Float) = updateWatermark {
+        it.copy(loopSpacingX = spacingX.coerceIn(0.45f, 2.2f))
+    }
+    fun updateWatermarkLoopSpacingY(spacingY: Float) = updateWatermark {
+        it.copy(loopSpacingY = spacingY.coerceIn(0.45f, 2.2f))
+    }
+    fun toggleWatermarkLoopStagger(stagger: Boolean) = updateWatermark {
+        it.copy(loopStagger = stagger)
+    }
+    fun resetWatermarkLoopSettings() = updateWatermark {
+        it.copy(
+            loopDensity = LoopWatermarkDensity.NORMAL,
+            loopAngle = LoopWatermarkAngle.DIAGONAL,
+            loopAngleDegrees = LoopWatermarkAngle.DIAGONAL.degrees,
+            loopSpacingX = LoopWatermarkDensity.NORMAL.multiplier,
+            loopSpacingY = LoopWatermarkDensity.NORMAL.multiplier,
+            loopStagger = true
+        )
+    }
     fun resetWatermarkPosition() = updateWatermark {
         it.copy(
             positionX = 1.0f,

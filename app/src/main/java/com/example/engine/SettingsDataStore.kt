@@ -84,6 +84,10 @@ class SettingsDataStore(private val context: Context) {
         val WM_TILED = booleanPreferencesKey("wm_tiled")
         val WM_LOOP_DENSITY = stringPreferencesKey("wm_loop_density")
         val WM_LOOP_ANGLE = stringPreferencesKey("wm_loop_angle")
+        val WM_LOOP_ANGLE_DEGREES = floatPreferencesKey("wm_loop_angle_degrees")
+        val WM_LOOP_SPACING_X = floatPreferencesKey("wm_loop_spacing_x")
+        val WM_LOOP_SPACING_Y = floatPreferencesKey("wm_loop_spacing_y")
+        val WM_LOOP_STAGGER = booleanPreferencesKey("wm_loop_stagger")
         val WM_INCLUDE_EXIF_IN_TEXT = booleanPreferencesKey("wm_include_exif_in_text")
         val WM_EXIF_DATE_SOURCE = stringPreferencesKey("wm_exif_date_source")
         val WM_EXIF_DATE_FORMAT = stringPreferencesKey("wm_exif_date_format")
@@ -136,6 +140,9 @@ class SettingsDataStore(private val context: Context) {
                 skipAlreadySmallFiles = prefs[Keys.SKIP_ALREADY_SMALL] ?: false
             )
 
+            val wmLoopDensity = enumOrDefault(prefs[Keys.WM_LOOP_DENSITY], LoopWatermarkDensity.NORMAL)
+            val wmLoopAngle = enumOrDefault(prefs[Keys.WM_LOOP_ANGLE], LoopWatermarkAngle.DIAGONAL)
+
             val watermark = WatermarkConfig(
                 enabled = prefs[Keys.WM_ENABLED] ?: false,
                 type = wmType,
@@ -153,8 +160,12 @@ class SettingsDataStore(private val context: Context) {
                 positionY = prefs[Keys.WM_POS_Y] ?: (wmPos.row / 2f),
                 marginPercent = prefs[Keys.WM_MARGIN] ?: 0.045f,
                 tiled = prefs[Keys.WM_TILED] ?: false,
-                loopDensity = enumOrDefault(prefs[Keys.WM_LOOP_DENSITY], LoopWatermarkDensity.NORMAL),
-                loopAngle = enumOrDefault(prefs[Keys.WM_LOOP_ANGLE], LoopWatermarkAngle.DIAGONAL),
+                loopDensity = wmLoopDensity,
+                loopAngle = wmLoopAngle,
+                loopAngleDegrees = prefs[Keys.WM_LOOP_ANGLE_DEGREES] ?: wmLoopAngle.degrees,
+                loopSpacingX = prefs[Keys.WM_LOOP_SPACING_X] ?: wmLoopDensity.multiplier,
+                loopSpacingY = prefs[Keys.WM_LOOP_SPACING_Y] ?: wmLoopDensity.multiplier,
+                loopStagger = prefs[Keys.WM_LOOP_STAGGER] ?: true,
                 includeExifDateInText = prefs[Keys.WM_INCLUDE_EXIF_IN_TEXT] ?: false,
                 exifDateSource = wmExifSource,
                 exifDateFormat = wmExifFormat,
@@ -254,6 +265,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.WM_TILED] = config.tiled
             prefs[Keys.WM_LOOP_DENSITY] = config.loopDensity.name
             prefs[Keys.WM_LOOP_ANGLE] = config.loopAngle.name
+            prefs[Keys.WM_LOOP_ANGLE_DEGREES] = config.loopAngleDegrees
+            prefs[Keys.WM_LOOP_SPACING_X] = config.loopSpacingX
+            prefs[Keys.WM_LOOP_SPACING_Y] = config.loopSpacingY
+            prefs[Keys.WM_LOOP_STAGGER] = config.loopStagger
             prefs[Keys.WM_INCLUDE_EXIF_IN_TEXT] = config.includeExifDateInText
             prefs[Keys.WM_EXIF_DATE_SOURCE] = config.exifDateSource.name
             prefs[Keys.WM_EXIF_DATE_FORMAT] = config.exifDateFormat.name
@@ -339,6 +354,12 @@ class SettingsDataStore(private val context: Context) {
                     put("positionY", preset.watermark.positionY.toDouble())
                     put("marginPercent", preset.watermark.marginPercent.toDouble())
                     put("tiled", preset.watermark.tiled)
+                    put("loopDensity", preset.watermark.loopDensity.name)
+                    put("loopAngle", preset.watermark.loopAngle.name)
+                    put("loopAngleDegrees", preset.watermark.loopAngleDegrees.toDouble())
+                    put("loopSpacingX", preset.watermark.loopSpacingX.toDouble())
+                    put("loopSpacingY", preset.watermark.loopSpacingY.toDouble())
+                    put("loopStagger", preset.watermark.loopStagger)
                     put("includeExifDateInText", preset.watermark.includeExifDateInText)
                     put("exifDateSource", preset.watermark.exifDateSource.name)
                     put("exifDateFormat", preset.watermark.exifDateFormat.name)
@@ -403,6 +424,21 @@ class SettingsDataStore(private val context: Context) {
                     positionY = w.optDouble("positionY", (wmPos.row / 2f).toDouble()).toFloat(),
                     marginPercent = w.optDouble("marginPercent", 0.04).toFloat(),
                     tiled = w.optBoolean("tiled", false),
+                    loopDensity = enumOrDefault(w.optString("loopDensity"), LoopWatermarkDensity.NORMAL),
+                    loopAngle = enumOrDefault(w.optString("loopAngle"), LoopWatermarkAngle.DIAGONAL),
+                    loopAngleDegrees = w.optDouble(
+                        "loopAngleDegrees",
+                        enumOrDefault(w.optString("loopAngle"), LoopWatermarkAngle.DIAGONAL).degrees.toDouble()
+                    ).toFloat(),
+                    loopSpacingX = w.optDouble(
+                        "loopSpacingX",
+                        enumOrDefault(w.optString("loopDensity"), LoopWatermarkDensity.NORMAL).multiplier.toDouble()
+                    ).toFloat(),
+                    loopSpacingY = w.optDouble(
+                        "loopSpacingY",
+                        enumOrDefault(w.optString("loopDensity"), LoopWatermarkDensity.NORMAL).multiplier.toDouble()
+                    ).toFloat(),
+                    loopStagger = w.optBoolean("loopStagger", true),
                     includeExifDateInText = w.optBoolean("includeExifDateInText", false),
                     exifDateSource = enumOrDefault(w.optString("exifDateSource"), ExifDateSource.CAMERA_ORIGINAL),
                     exifDateFormat = enumOrDefault(w.optString("exifDateFormat"), ExifDateFormat.DATE_ONLY),

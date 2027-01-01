@@ -695,23 +695,37 @@ class ImageProcessor(private val context: Context) {
         } else null
 
         if (config.tiled) {
-            val densityMultiplier = config.loopDensity.multiplier
             val joined = lines.joinToString("  •  ")
-            val textWidth = paint.measureText(joined)
+            val textWidth = paint.measureText(joined).coerceAtLeast(16f)
             val fm = paint.fontMetrics
-            val textHeight = fm.descent - fm.ascent
-            val stepX = max(textWidth * 1.4f, w * 0.30f) * densityMultiplier
-            val stepY = max(textHeight * 3.0f, h * 0.22f) * densityMultiplier
+            val textHeight = (fm.descent - fm.ascent).coerceAtLeast(14f)
+            val spacingX = config.loopSpacingX.coerceIn(0.45f, 2.2f)
+            val spacingY = config.loopSpacingY.coerceIn(0.45f, 2.2f)
+            val stepX = ((textWidth + max(paint.textSize * 1.4f, minSide * 0.08f)) * spacingX)
+                .coerceAtLeast(max(textWidth * 0.6f, 24f))
+            val stepY = (max(textHeight * 1.9f, minSide * 0.14f) * spacingY)
+                .coerceAtLeast(max(textHeight * 1.05f, 20f))
+            val diag = kotlin.math.hypot(w.toDouble(), h.toDouble()).toFloat()
+            val halfSpan = diag * 0.5f
+            val startY = h / 2f - halfSpan - textHeight
+            val endY = h / 2f + halfSpan + textHeight
+            val startXBase = w / 2f - halfSpan - textWidth
+            val endX = w / 2f + halfSpan + textWidth
+
             canvas.save()
-            canvas.rotate(config.loopAngle.degrees, w / 2f, h / 2f)
-            var y = -h * 0.4f
+            canvas.rotate(config.loopAngleDegrees.coerceIn(-90f, 90f), w / 2f, h / 2f)
+            var y = startY
             var rowIdx = 0
-            while (y < h * 1.5f) {
-                var x = -w * 0.4f + if (rowIdx % 2 == 1) stepX * 0.5f else 0f
-                while (x < w * 1.5f) {
+            var drawn = 0
+            val maxTiles = 2500
+            while (y <= endY && drawn < maxTiles) {
+                val staggerOffset = if (config.loopStagger && rowIdx % 2 == 1) stepX * 0.5f - stepX else 0f
+                var x = startXBase + staggerOffset
+                while (x <= endX && drawn < maxTiles) {
                     outlinePaint?.let { canvas.drawText(joined, x, y, it) }
                     canvas.drawText(joined, x, y, paint)
                     x += stepX
+                    drawn++
                 }
                 y += stepY
                 rowIdx++
@@ -782,16 +796,29 @@ class ImageProcessor(private val context: Context) {
         }
 
         if (config.tiled) {
-            val densityMultiplier = config.loopDensity.multiplier
-            val stepX = max(drawW * 1.8f, w * 0.28f) * densityMultiplier
-            val stepY = max(drawH * 1.8f, h * 0.24f) * densityMultiplier
+            val spacingX = config.loopSpacingX.coerceIn(0.45f, 2.2f)
+            val spacingY = config.loopSpacingY.coerceIn(0.45f, 2.2f)
+            val stepX = ((drawW + max(drawW * 0.45f, minSide * 0.08f)) * spacingX)
+                .coerceAtLeast(max(drawW * 0.65f, 24f))
+            val stepY = ((drawH + max(drawH * 0.45f, minSide * 0.08f)) * spacingY)
+                .coerceAtLeast(max(drawH * 0.65f, 24f))
+            val diag = kotlin.math.hypot(w.toDouble(), h.toDouble()).toFloat()
+            val halfSpan = diag * 0.5f
+            val startY = h / 2f - halfSpan - drawH
+            val endY = h / 2f + halfSpan + drawH
+            val startXBase = w / 2f - halfSpan - drawW
+            val endX = w / 2f + halfSpan + drawW
+
             canvas.save()
-            canvas.rotate(config.loopAngle.degrees, w / 2f, h / 2f)
-            var y = -h * 0.4f
+            canvas.rotate(config.loopAngleDegrees.coerceIn(-90f, 90f), w / 2f, h / 2f)
+            var y = startY
             var rowIdx = 0
-            while (y < h * 1.5f) {
-                var x = -w * 0.4f + if (rowIdx % 2 == 1) stepX * 0.5f else 0f
-                while (x < w * 1.5f) {
+            var drawn = 0
+            val maxTiles = 2500
+            while (y <= endY && drawn < maxTiles) {
+                val staggerOffset = if (config.loopStagger && rowIdx % 2 == 1) stepX * 0.5f - stepX else 0f
+                var x = startXBase + staggerOffset
+                while (x <= endX && drawn < maxTiles) {
                     val dst = Rect(
                         x.roundToInt(),
                         y.roundToInt(),
@@ -800,6 +827,7 @@ class ImageProcessor(private val context: Context) {
                     )
                     canvas.drawBitmap(logo, null, dst, paint)
                     x += stepX
+                    drawn++
                 }
                 y += stepY
                 rowIdx++
