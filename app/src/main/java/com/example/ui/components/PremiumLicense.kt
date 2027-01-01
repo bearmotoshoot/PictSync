@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.WatermarkConfig
+import com.example.model.WatermarkType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +53,17 @@ private const val LICENSE_URL = "$BASE_URL/verify"
 private const val WA_NUMBER = "6285157983822"
 
 object LicenseManager {
+    const val FREE_BATCH_LIMIT = 10
+
+    /** Pesan penolakan jika fitur premium dipakai tanpa lisensi, atau null jika boleh. */
+    fun blockReason(photoCount: Int, watermark: WatermarkConfig, background: Boolean): String? = when {
+        isPremium -> null
+        background -> "Antrean latar khusus Premium"
+        photoCount > FREE_BATCH_LIMIT -> "Versi gratis maksimal $FREE_BATCH_LIMIT foto per batch"
+        watermark.enabled && watermark.type == WatermarkType.IMAGE -> "Watermark logo khusus Premium"
+        watermark.enabled && watermark.tiled -> "Watermark full layar khusus Premium"
+        else -> null
+    }
     private val client = OkHttpClient()
     private val _isPremium = mutableStateOf(false)
     val isPremium: Boolean get() = _isPremium.value
@@ -197,8 +211,11 @@ fun PremiumButton() {
         }
     }
 
-    TextButton(onClick = { open = true }) {
-        Text(if (LicenseManager.isPremium) "PRO ✓" else "★ Premium")
+    TextButton(
+        onClick = { open = true },
+        contentPadding = PaddingValues(horizontal = 8.dp)
+    ) {
+        Text(if (LicenseManager.isPremium) "PRO ✓" else "★ Pro", maxLines = 1)
     }
 
     if (open) AlertDialog(
