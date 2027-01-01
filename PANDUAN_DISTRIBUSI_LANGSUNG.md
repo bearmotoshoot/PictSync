@@ -5,7 +5,7 @@ Panduan ini berisi langkah lengkap untuk membagikan **PictSync** sebagai file AP
 > **Info Proyek Saat Ini**
 > - **Nama Aplikasi:** `PictSync`
 > - **Package Name (`applicationId`):** `com.aistudio.fotopress.xkmqpw`
-> - **Versi Saat Ini:** `versionName = "1.0"` (`versionCode = 1`)
+> - **Versi Saat Ini:** `versionName = "1.1.0"` (`versionCode = 2`)
 > - **Target / Min Android:** Android 7.0 (`minSdk 24`) sampai Android 16 (`targetSdk 36`)
 
 ---
