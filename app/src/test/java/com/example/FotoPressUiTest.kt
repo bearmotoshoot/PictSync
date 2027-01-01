@@ -132,6 +132,8 @@ class FotoPressUiTest {
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithTag("custom_folder_name_input").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("pick_output_folder_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_about_app_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_app_version_badge").performScrollTo().assertTextContains("v${BuildConfig.VERSION_NAME}", substring = true)
         composeRule.waitForIdle()
     }
 }

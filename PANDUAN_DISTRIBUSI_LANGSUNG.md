@@ -5,7 +5,7 @@ Panduan ini berisi langkah lengkap untuk membagikan **PictSync** sebagai file AP
 > **Info Proyek Saat Ini**
 > - **Nama Aplikasi:** `PictSync`
 > - **Package Name (`applicationId`):** `com.aistudio.fotopress.xkmqpw`
-> - **Versi Saat Ini:** `versionName = "1.1.0"` (`versionCode = 2`)
+> - **Versi Saat Ini:** `versionName = "1.0.2"` (`versionCode = 3`)
 > - **Target / Min Android:** Android 7.0 (`minSdk 24`) sampai Android 16 (`targetSdk 36`)
 
 ---
@@ -35,43 +35,29 @@ Lakukan lewat editor file di **AI Studio** atau langsung di **GitHub Web** (klik
 
 ---
 
-## Tahap 2 — Siapkan Release Keystore (Wajib Agar Update Tidak Menghapus Data)
+## Tahap 2 — Pastikan Release Keystore & GitHub Secrets Tersedia
 
 Jika APK ditandatangani dengan *release keystore* yang sama setiap kali update, pengguna bisa langsung menimpa APK lama tanpa harus *uninstall* dulu.
 
-Repositori ini sudah punya workflow khusus bernama **`Generate Keystore`** (`.github/workflows/generate-keystore.yml`).
+> **Info Keamanan Repositori:** Workflow pembuat keystore sementara (`generate-keystore.yml`) sudah dibersihkan dari repositori dan riwayat run-nya telah dihapus agar kredensial penandatanganan tidak tertinggal di repo.
 
-> **Catatan Keamanan Penting**
-> - Karena workflow ini menampilkan hasil `KEYSTORE_BASE64` di log GitHub Actions dan saat ini masih memakai password bawaan di dalam file workflow, **pastikan repositori GitHub tetap Private**.
-> - Sebelum repositori diubah menjadi **Public**, ganti password di file workflow terlebih dahulu atau buat keystore baru lalu hapus hasil log lama (dan jangan pernah menaruh file `.jks` atau password asli di repositori publik).
+Pastikan hal berikut sudah tersimpan aman:
 
-Langkah-langkahnya:
+- [ ] File `release.jks` cadangan sudah kamu simpan di tempat pribadi yang aman (mis. Google Drive pribadi) dan **jangan pernah diunggah ke repositori**.
+- [ ] Kamu masih menyimpan nilai **SHA-1** dari keystore tersebut (untuk OAuth Google Cloud Console di Tahap 4).
+- [ ] Di repositori GitHub, buka **Settings → Secrets and variables → Actions** dan pastikan **3 secret** ini sudah terisi:
+  1. **`KEYSTORE_BASE64`**
+  2. **`STORE_PASSWORD`**
+  3. **`KEY_PASSWORD`**
 
-- [ ] Buka repositori ini di **GitHub Web** → klik tab **Actions**.
-- [ ] Di panel kiri, pilih workflow **`Generate Keystore`**.
-- [ ] Klik tombol **Run workflow** (di sisi kanan) → klik **Run workflow** hijau untuk memulai.
-- [ ] Tunggu hingga proses selesai dan muncul tanda centang hijau (✓).
-- [ ] Klik hasil run tersebut untuk membukanya.
-- [ ] Di bagian bawah halaman (**Artifacts**), unduh **`backup-release-keystore`**, lalu simpan file `release.jks` tersebut di tempat aman (misal Google Drive pribadi / penyimpanan cadangan) dan **jangan sampai hilang**.
-- [ ] Klik job **`make-keystore`** → buka langkah **`Tampilkan SHA-1 & Base64`**.
-- [ ] Salin dan simpan sementara dua nilai penting ini di catatan pribadi:
-  - **`SHA-1`** (contoh format: `AA:BB:CC:...`) — dipakai di Google Cloud Console (Tahap 4).
-  - **`KEYSTORE_BASE64`** (teks panjang satu baris) — dipakai di GitHub Secrets (Tahap 3).
-
-> **Sudah pernah punya keystore sebelumnya?** Lewati Tahap 2 dan gunakan terus keystore yang lama agar semua APK baru tetap kompatibel untuk update di HP pengguna.
+> **Catatan:** Jangan ubah atau hapus 3 *secret* tersebut di kemudian hari agar semua APK update tetap kompatibel dengan versi yang sudah terinstal di HP pengguna.
 
 ---
 
-## Tahap 3 — Simpan Kunci di GitHub Secrets
+## Tahap 3 — Verifikasi Ulang GitHub Secrets (Jika Baru Menyiapkan Repo)
 
-- [ ] Di repositori GitHub, buka tab **Settings**.
-- [ ] Di menu kiri, pilih **Secrets and variables** → **Actions**.
-- [ ] Klik **New repository secret** dan buat **3 secret** dengan nama persis seperti di bawah ini:
-  1. **`KEYSTORE_BASE64`** → tempel teks panjang Base64 dari Tahap 2.
-  2. **`STORE_PASSWORD`** → isi password keystore yang sama dengan di workflow `Generate Keystore`.
-  3. **`KEY_PASSWORD`** → isi password key yang sama dengan di workflow `Generate Keystore`.
-- [ ] Pastikan tidak ada spasi berlebih atau baris kosong saat menempel nilai *secret*.
-- [ ] Setelah disimpan, kamu bisa menghapus riwayat run workflow `Generate Keystore` (klik titik tiga `...` → *Delete workflow run*) agar teks Base64 tidak lagi tersimpan di log Actions.
+- [ ] Buka tab **Settings → Secrets and variables → Actions** di repositori GitHub.
+- [ ] Pastikan **`KEYSTORE_BASE64`**, **`STORE_PASSWORD`**, dan **`KEY_PASSWORD`** tidak ada spasi berlebih atau baris kosong.
 
 ---
 
@@ -124,7 +110,8 @@ Repositori ini sudah punya workflow **`Android CI/CD Build Release APK`** (`.git
 
 Pasang **`PictSync-v1.0.0.apk`** di minimal 1–2 HP Android (lebih bagus jika salah satunya layar kecil atau bukan HP pengembang) lalu cek semua poin ini:
 
-- [ ] APK berhasil terinstal dan ikon aplikasi **PictSync** tampil normal.
+- [ ] APK berhasil terinstal, ikon aplikasi **PictSync** tampil normal, dan kartu **Tentang Aplikasi** di tab **Pengaturan** menampilkan **`v1.0.2 (3)`**.
+- [ ] Mode rilis sudah memakai pengecilan ukuran R8 (`isMinifyEnabled = true`), pastikan semua tombol & dialog berjalan mulus tanpa crash.
 - [ ] Izin **Notifikasi** muncul dengan wajar saat dibutuhkan proses *background* / upload.
 - [ ] **Mode Satuan:** Pilih 1 foto → atur target KB/dimensi → tahan foto untuk membandingkan *Asli* vs *Hasil* → simpan berhasil.
 - [ ] **Mode Batch Folder:** Pilih folder berisi banyak foto → tombol `Folder`, `Foto`, dan `Subfolder` rapi (tidak terpotong/menumpuk) → ukuran total tampil dalam **GB/MB** dengan jelas.
@@ -168,12 +155,12 @@ Kamu bisa menyalin pesan singkat ini saat membagikan tautan APK ke pengguna:
 
 ## Tahap 9 — Catatan Privasi & Rilis Berikutnya
 
-- [ ] **Halaman Kebijakan Privasi sederhana:** Siapkan file `PRIVACY_POLICY.md` di repositori publik/halaman web ringan (terutama penting untuk kelengkapan OAuth Google dan jika nanti ingin lanjut ke Google Play Store).
-- [ ] **Saat ingin merilis update baru (mis. `v1.0.1`):**
+- [ ] **Halaman Kebijakan Privasi & README:** File **`PRIVACY_POLICY.md`** dan **`README.md`** sudah tersedia di repositori ini. Jika ingin dipakai untuk verifikasi OAuth Google Drive atau Play Store, kamu bisa menautkan URL halaman `PRIVACY_POLICY.md` tersebut.
+- [ ] **Saat ingin merilis update baru (mis. `v1.0.3`):**
   1. Naikkan `versionCode` (+1) dan `versionName` di `app/build.gradle.kts`.
   2. Simpan perubahan ke branch `main`.
   3. Tunggu workflow **`Android CI/CD Build Release APK`** selesai (ikon ✓ hijau).
-  4. Unduh artifact **`FotoPress-Release-APK`**, beri nama `PictSync-v1.0.1.apk`, lalu unggah sebagai **Release baru** di GitHub.
+  4. Unduh artifact **`FotoPress-Release-APK`**, beri nama `PictSync-v1.0.3.apk`, lalu unggah sebagai **Release baru** di GitHub.
   5. **Tidak perlu** membuat keystore baru dan **tidak perlu** mendaftarkan SHA-1 ulang selama `KEYSTORE_BASE64` tetap sama.
 
 ---
