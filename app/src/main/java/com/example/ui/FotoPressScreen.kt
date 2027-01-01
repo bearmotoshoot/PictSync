@@ -167,9 +167,9 @@ fun FotoPressScreen(
     }
 
     val singlePhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        uri?.let { viewModel.onSinglePhotoPicked(it) }
+        contract = ActivityResultContracts.PickMultipleVisualMedia(100)
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.onMultiplePhotosPicked(uris)
     }
 
     val sourceFolderLauncher = rememberLauncherForActivityResult(

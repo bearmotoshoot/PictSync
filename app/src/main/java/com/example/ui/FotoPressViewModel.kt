@@ -269,6 +269,39 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun onMultiplePhotosPicked(uris: List<Uri>) {
+        if (uris.size == 1) return onSinglePhotoPicked(uris.first())
+        viewModelScope.launch {
+            val photos = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    // Agar antrean latar tetap bisa membaca foto
+                    runCatching {
+                        getApplication<Application>().contentResolver.takePersistableUriPermission(
+                            uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    mediaRepository.inspectPhotoUri(uri)
+                }
+            }
+            if (photos.isEmpty()) {
+                _uiState.update { it.copy(snackbarMessage = "Gagal membaca foto yang dipilih.") }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(
+                    mode = ProcessingMode.BATCH,
+                    batchPhotos = photos,
+                    batchFolderName = "Foto dipilih",
+                    batchSourceTreeUri = null,
+                    batchPreviewIndex = 0,
+                    activeTab = if (it.activeTab == StudioTab.RESULTS) StudioTab.COMPRESS else it.activeTab,
+                    snackbarMessage = "${photos.size} foto dipilih."
+                )
+            }
+            scheduleLivePreview()
+        }
+    }
+
     fun onFolderPicked(treeUri: Uri) {
         viewModelScope.launch {
             _uiState.update {
@@ -1244,6 +1277,11 @@ class FotoPressViewModel(application: Application) : AndroidViewModel(applicatio
 
     private inline fun updateWatermark(transform: (WatermarkConfig) -> WatermarkConfig) {
         val updated = transform(_uiState.value.watermarkConfig)
+        // Tolak sejak dipilih, bukan hanya saat diproses
+        if (!LicenseManager.isPremium && (updated.type == WatermarkType.IMAGE || updated.tiled)) {
+            _uiState.update { it.copy(snackbarMessage = "Watermark logo dan full layar khusus Premium") }
+            return
+        }
         _uiState.update {
             it.copy(
                 watermarkConfig = updated,
